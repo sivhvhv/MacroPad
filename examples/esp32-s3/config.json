@@ -1,0 +1,337 @@
+{
+    "profiles":  [
+                     {
+                         "turns":  [
+                                       [
+                                           {
+                                               "label":  "",
+                                               "steps":  [
+                                                             {
+                                                                 "code":  234,
+                                                                 "t":  "media"
+                                                             }
+                                                         ],
+                                               "mode":  "media"
+                                           },
+                                           {
+                                               "label":  "",
+                                               "steps":  [
+                                                             {
+                                                                 "code":  233,
+                                                                 "t":  "media"
+                                                             }
+                                                         ],
+                                               "mode":  "media"
+                                           }
+                                       ],
+                                       [
+                                           {
+                                               "label":  "",
+                                               "steps":  [
+                                                             {
+                                                                 "codes":  [
+                                                                               80
+                                                                           ],
+                                                                 "t":  "keys"
+                                                             }
+                                                         ],
+                                               "mode":  "keys"
+                                           },
+                                           {
+                                               "label":  "",
+                                               "steps":  [
+                                                             {
+                                                                 "codes":  [
+                                                                               79
+                                                                           ],
+                                                                 "t":  "keys"
+                                                             }
+                                                         ],
+                                               "mode":  "keys"
+                                           }
+                                       ]
+                                   ],
+                         "name":  "Schnitt",
+                         "keys":  [
+                                      {
+                                          "label":  "Kopieren",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          224,
+                                                                          6
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "Einfügen",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          224,
+                                                                          25
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "Rückgängig",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          224,
+                                                                          29
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "Speichern",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          224,
+                                                                          22
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          104
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          105
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          106
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          107
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      }
+                                  ],
+                         "image":  ""
+                     },
+                     {
+                         "turns":  [
+                                       [
+                                           {
+                                               "label":  "",
+                                               "steps":  [
+                                                             {
+                                                                 "code":  234,
+                                                                 "t":  "media"
+                                                             }
+                                                         ],
+                                               "mode":  "media"
+                                           },
+                                           {
+                                               "label":  "",
+                                               "steps":  [
+                                                             {
+                                                                 "code":  233,
+                                                                 "t":  "media"
+                                                             }
+                                                         ],
+                                               "mode":  "media"
+                                           }
+                                       ],
+                                       [
+                                           {
+                                               "label":  "",
+                                               "steps":  [
+                                                             {
+                                                                 "code":  182,
+                                                                 "t":  "media"
+                                                             }
+                                                         ],
+                                               "mode":  "media"
+                                           },
+                                           {
+                                               "label":  "",
+                                               "steps":  [
+                                                             {
+                                                                 "code":  181,
+                                                                 "t":  "media"
+                                                             }
+                                                         ],
+                                               "mode":  "media"
+                                           }
+                                       ]
+                                   ],
+                         "name":  "Musik",
+                         "keys":  [
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "code":  182,
+                                                            "t":  "media"
+                                                        }
+                                                    ],
+                                          "mode":  "media"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "code":  205,
+                                                            "t":  "media"
+                                                        }
+                                                    ],
+                                          "mode":  "media"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "code":  181,
+                                                            "t":  "media"
+                                                        }
+                                                    ],
+                                          "mode":  "media"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "code":  226,
+                                                            "t":  "media"
+                                                        }
+                                                    ],
+                                          "mode":  "media"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          108
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          109
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          110
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          111
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      }
+                                  ],
+                         "image":  ""
+                     }
+                 ],
+    "version":  2,
+    "hardware":  {
+                     "switch":  8,
+                     "encoders":  [
+                                      {
+                                          "a":  "IO10",
+                                          "b":  "IO11"
+                                      },
+                                      {
+                                          "a":  "IO12",
+                                          "b":  "IO13"
+                                      }
+                                  ],
+                     "keys":  [
+                                  "IO4",
+                                  "IO5",
+                                  "IO6",
+                                  "IO7",
+                                  "IO15",
+                                  "IO16",
+                                  "IO17",
+                                  "IO18",
+                                  "IO21"
+                              ],
+                     "display":  {
+                                     "flip":  false,
+                                     "width":  128,
+                                     "rotation":  0,
+                                     "type":  "ssd1306",
+                                     "address":  60,
+                                     "pins":  {
+                                                  "scl":  "IO9",
+                                                  "sda":  "IO8"
+                                              },
+                                     "height":  64
+                                 }
+                 }
+}

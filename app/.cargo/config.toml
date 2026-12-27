@@ -1,0 +1,4 @@
+# Statt des mitgelieferten GNU-Linkers den ebenfalls mitgelieferten lld benutzen.
+[target.x86_64-pc-windows-gnu]
+linker = "rust-lld"
+rustflags = ["-C", "linker-flavor=ld.lld"]

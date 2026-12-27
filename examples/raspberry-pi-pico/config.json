@@ -1,0 +1,174 @@
+{
+    "profiles":  [
+                     {
+                         "turns":  [
+
+                                   ],
+                         "name":  "Standard",
+                         "keys":  [
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          104
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          105
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          106
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          107
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          108
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      }
+                                  ],
+                         "image":  ""
+                     },
+                     {
+                         "turns":  [
+
+                                   ],
+                         "name":  "OBS",
+                         "keys":  [
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          109
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          110
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          111
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          112
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      },
+                                      {
+                                          "label":  "",
+                                          "steps":  [
+                                                        {
+                                                            "codes":  [
+                                                                          113
+                                                                      ],
+                                                            "t":  "keys"
+                                                        }
+                                                    ],
+                                          "mode":  "keys"
+                                      }
+                                  ],
+                         "image":  ""
+                     }
+                 ],
+    "version":  2,
+    "hardware":  {
+                     "switch":  5,
+                     "encoders":  [
+
+                                  ],
+                     "keys":  [
+                                  "GP2",
+                                  "GP3",
+                                  "GP4",
+                                  "GP5",
+                                  "GP6",
+                                  "GP7"
+                              ],
+                     "display":  {
+                                     "rowstart":  40,
+                                     "width":  240,
+                                     "colstart":  53,
+                                     "type":  "st7789",
+                                     "height":  135,
+                                     "pins":  {
+                                                  "mosi":  "GP19",
+                                                  "dc":  "GP16",
+                                                  "bl":  "GP21",
+                                                  "rst":  "GP20",
+                                                  "sck":  "GP18",
+                                                  "cs":  "GP17"
+                                              },
+                                     "flip":  false,
+                                     "rotation":  270
+                                 }
+                 }
+}

@@ -1,0 +1,209 @@
+//! Zuschneiden und Umwandeln von Fotos in das Bildformat des Displays.
+use crate::model::Profile;
+use image::{DynamicImage, ImageDecoder, ImageReader};
+use std::collections::HashSet;
+use std::io::Cursor;
+
+/// Größe und Farbart des angeschlossenen Displays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Format { pub w: usize, pub h: usize, pub mono: bool }
+
+impl Default for Format { fn default() -> Self { Format { w: 240, h: 135, mono: false } } }
+
+/// RGBA, 8 Bit je Kanal.
+pub struct Image { pub w: usize, pub h: usize, pub px: Vec<u8> }
+
+impl Image {
+    fn from_dynamic(img: DynamicImage) -> Self {
+        let img = if img.width().max(img.height()) > 1600 { img.resize(1600, 1600, image::imageops::FilterType::Triangle) } else { img };
+        let img = img.into_rgba8();
+        Image { w: img.width() as usize, h: img.height() as usize, px: img.into_raw() }
+    }
+
+    /// Um 90° im Uhrzeigersinn drehen.
+    pub fn rotated(&self) -> Self {
+        let mut px = Vec::with_capacity(self.px.len());
+        for y in 0..self.w { for x in 0..self.h {
+            let at = ((self.h - 1 - x) * self.w + y) * 4;
+            px.extend_from_slice(&self.px[at..at + 4]);
+        } }
+        Image { w: self.h, h: self.w, px }
+    }
+}
+
+pub fn decode(data: &[u8]) -> Option<Image> {
+    let native = || -> image::ImageResult<DynamicImage> {
+        let mut decoder = ImageReader::new(Cursor::new(data)).with_guessed_format()?.into_decoder()?;
+        let turn = decoder.orientation()?;
+        let mut img = DynamicImage::from_decoder(decoder)?;
+        img.apply_orientation(turn);
+        Ok(img)
+    };
+    native().ok().or_else(|| wic::decode(data)).filter(|i| i.width() > 0 && i.height() > 0).map(Image::from_dynamic)
+}
+
+/// Formate wie HEIC und AVIF öffnet Windows, wenn der passende Codec da ist.
+mod wic {
+    use image::{DynamicImage, RgbaImage};
+    use windows::core::{w, Result};
+    use windows::Win32::Graphics::Imaging::*;
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
+
+    pub fn decode(data: &[u8]) -> Option<DynamicImage> { unsafe { load(data) }.ok().flatten() }
+
+    unsafe fn load(data: &[u8]) -> Result<Option<DynamicImage>> {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED); // Fehler heißt: schon bereit
+        let factory: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let stream = factory.CreateStream()?;
+        stream.InitializeFromMemory(data)?;
+        let frame = factory.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?.GetFrame(0)?;
+        let convert = factory.CreateFormatConverter()?;
+        convert.Initialize(&frame, &GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
+        let (mut w, mut h) = (0, 0);
+        convert.GetSize(&mut w, &mut h)?;
+        let mut px = vec![0u8; w as usize * h as usize * 4];
+        convert.CopyPixels(std::ptr::null(), w * 4, &mut px)?;
+        let turn = frame.GetMetadataQueryReader().ok().and_then(|m| {
+            let mut v = Default::default();
+            m.GetMetadataByName(w!("System.Photo.Orientation"), &mut v).ok()?;
+            u16::try_from(&v).ok()
+        });
+        let img = RgbaImage::from_raw(w, h, px).map(DynamicImage::ImageRgba8);
+        Ok(img.map(|i| match turn { Some(6) => i.rotate90(), Some(3) => i.rotate180(), Some(8) => i.rotate270(), _ => i }))
+    }
+}
+
+pub fn cover_scale(f: Format, s: &Image) -> f64 { (f.w as f64 / s.w as f64).max(f.h as f64 / s.h as f64) }
+pub fn fit_zoom(f: Format, s: &Image) -> f64 { (f.w as f64 / s.w as f64).min(f.h as f64 / s.h as f64) / cover_scale(f, s) }
+
+/// Je Zielpixel die Quellpixel mit ihrem Gewicht.
+fn weights(target: usize, source: usize, scale: f64, offset: f64) -> Vec<Vec<(usize, f32)>> {
+    let radius = (1.0 / scale).max(1.0);
+    (0..target).map(|i| {
+        let c = (i as f64 + 0.5 - offset) / scale;
+        if c < 0.0 || c > source as f64 { return vec![]; }
+        let (lo, hi) = ((c - radius - 0.5).floor() as i64, (c + radius + 0.5).ceil() as i64);
+        let mut w: Vec<(usize, f32)> = (lo..=hi).filter_map(|s| {
+            let v = 1.0 - ((s as f64 + 0.5 - c) / radius).abs();
+            (v > 1e-9).then_some((s.clamp(0, source as i64 - 1) as usize, v as f32))
+        }).collect();
+        let sum: f32 = w.iter().map(|x| x.1).sum();
+        w.iter_mut().for_each(|x| x.1 /= sum);
+        w
+    }).collect()
+}
+
+/// Schneidet den gewählten Ausschnitt zu und speichert die fertige BMP-Datei im Profil.
+pub fn render(f: Format, p: &mut Profile) {
+    let Some(src) = p.source.clone() else { return };
+    let scale = cover_scale(f, &src) * p.zoom;
+    let (w, h) = (src.w as f64 * scale, src.h as f64 * scale);
+    let (mx, my) = (((w - f.w as f64) / 2.0).max(0.0), ((h - f.h as f64) / 2.0).max(0.0));
+    p.offset = (p.offset.0.clamp(-mx, mx), p.offset.1.clamp(-my, my));
+
+    let cols = weights(f.w, src.w, scale, (f.w as f64 - w) / 2.0 + p.offset.0);
+    let rows = weights(f.h, src.h, scale, (f.h as f64 - h) / 2.0 + p.offset.1);
+    let mut lines: Vec<Option<Vec<[f32; 3]>>> = vec![None; src.h];
+    let mut px = vec![[0f32; 3]; f.w * f.h];
+    for (y, row) in rows.iter().enumerate() {
+        for (sy, wy) in row {
+            let line = lines[*sy].get_or_insert_with(|| cols.iter().map(|col| {
+                let mut sum = [0f32; 3];
+                for (sx, wx) in col {
+                    let at = (sy * src.w + sx) * 4;
+                    let a = src.px[at + 3] as f32 / 255.0 * wx; // Durchsichtiges wird schwarz
+                    for k in 0..3 { sum[k] += src.px[at + k] as f32 * a; }
+                }
+                sum
+            }).collect());
+            for (out, c) in px[y * f.w..(y + 1) * f.w].iter_mut().zip(line) { for k in 0..3 { out[k] += c[k] * wy; } }
+        }
+    }
+    let px: Vec<[u8; 3]> = px.iter().map(|c| c.map(|v| v.round().clamp(0.0, 255.0) as u8)).collect();
+    p.set_bmp(Some(encode(f, &px)));
+}
+
+fn i32_at(b: &[u8], at: usize) -> i32 { i32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]) }
+
+pub fn is_device_format(f: Format, b: &[u8]) -> bool {
+    b.len() > 1078 && b.starts_with(b"BM") && i32_at(b, 18) == f.w as i32 && i32_at(b, 22) == f.h as i32
+        && b[28] == 8 && b[29] == 0 && i32_at(b, 30) == 0
+        && (!f.mono || b[1078..].iter().all(|i| {
+            let c = 54 + *i as usize * 4;
+            matches!(b[c] as u32 + b[c + 1] as u32 + b[c + 2] as u32, 0 | 765)
+        }))
+}
+
+struct Part { start: usize, end: usize, channel: usize, range: i32 }
+
+fn measure(c: &[[u8; 3]], start: usize, end: usize) -> Part {
+    let (mut lo, mut hi) = ([255u8; 3], [0u8; 3]);
+    for p in &c[start..end] { for k in 0..3 { lo[k] = lo[k].min(p[k]); hi[k] = hi[k].max(p[k]); } }
+    let range = |k: usize| hi[k] as i32 - lo[k] as i32;
+    let channel = (1..3).fold(0, |best, k| if range(k) > range(best) { k } else { best });
+    Part { start, end, channel, range: range(channel) }
+}
+
+/// Median-Cut: den Farbraum so teilen, dass jede Palette-Farbe etwa gleich
+/// viel Bildinhalt abdeckt.
+fn palette(f: Format, px: &[[u8; 3]]) -> Vec<[u8; 3]> {
+    if f.mono { return vec![[0; 3], [255; 3]]; }
+    let mut exact = HashSet::new();
+    for c in px { exact.insert(*c); if exact.len() > 256 { break; } }
+    if exact.len() <= 256 { let mut v: Vec<_> = exact.into_iter().collect(); v.sort(); return v; }
+
+    let mut colors = px.to_vec();
+    let mut parts = vec![measure(&colors, 0, colors.len())];
+    while parts.len() < 256 {
+        let score = |p: &Part| p.range as f64 * ((p.end - p.start) as f64).sqrt();
+        let Some(i) = (0..parts.len()).filter(|i| parts[*i].range > 0).max_by(|a, b| score(&parts[*a]).total_cmp(&score(&parts[*b]))) else { break };
+        let p = parts.swap_remove(i);
+        colors[p.start..p.end].sort_unstable_by_key(|c| c[p.channel]);
+        let mid = (p.start + p.end) / 2;
+        parts.push(measure(&colors, p.start, mid));
+        parts.push(measure(&colors, mid, p.end));
+    }
+    parts.iter().map(|p| {
+        let n = (p.end - p.start) as u32;
+        [0, 1, 2].map(|k| (colors[p.start..p.end].iter().map(|c| c[k] as u32).sum::<u32>() / n) as u8)
+    }).collect()
+}
+
+/// BMP mit 8 Bit und bis zu 256 passenden Farben, unkomprimiert.
+fn encode(f: Format, px: &[[u8; 3]]) -> Vec<u8> {
+    let pal = palette(f, px);
+    let stride = (f.w + 3) & !3; // BMP-Zeilen sind durch 4 teilbar
+    let mut out = vec![0u8; 1078 + stride * f.h];
+    let total = out.len();
+    out[..2].copy_from_slice(b"BM");
+    for (at, v) in [(2, total), (10, 1078), (14, 40), (18, f.w), (22, f.h), (34, stride * f.h), (38, 2835), (42, 2835), (46, 256)] {
+        out[at..at + 4].copy_from_slice(&(v as u32).to_le_bytes());
+    }
+    out[26] = 1;
+    out[28] = 8;
+    for (i, c) in pal.iter().enumerate() { out[54 + i * 4..57 + i * 4].copy_from_slice(&[c[2], c[1], c[0]]); }
+
+    // Floyd-Steinberg verteilt den Farbfehler, damit Verläufe weich bleiben.
+    let colors: Vec<[f32; 3]> = pal.iter().map(|c| c.map(f32::from)).collect();
+    let row = f.w + 2;
+    let mut err = vec![[0f32; 3]; row * (f.h + 1)];
+    for y in 0..f.h { for x in 0..f.w {
+        let e = y * row + x + 1;
+        let c: [f32; 3] = std::array::from_fn(|k| (px[y * f.w + x][k] as f32 + err[e][k]).clamp(0.0, 255.0));
+        let (mut best, mut distance) = (0, f32::MAX);
+        for (i, p) in colors.iter().enumerate() {
+            let (r, g, b) = (c[0] - p[0], c[1] - p[1], c[2] - p[2]);
+            let d = r * r * 3.0 + g * g * 4.0 + b * b * 2.0;
+            if d < distance { distance = d; best = i; if d == 0.0 { break; } }
+        }
+        out[1078 + (f.h - 1 - y) * stride + x] = best as u8;
+        for k in 0..3 {
+            let q = (c[k] - colors[best][k]) / 16.0;
+            err[e + 1][k] += q * 7.0;
+            err[e + row - 1][k] += q * 3.0;
+            err[e + row][k] += q * 5.0;
+            err[e + row + 1][k] += q;
+        }
+    } }
+    out
+}
