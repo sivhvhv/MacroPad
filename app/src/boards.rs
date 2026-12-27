@@ -158,6 +158,35 @@ pub fn open_console(uid: &str) -> Option<SerialLink> {
     None
 }
 
+fn read_only(root: &Path) -> bool {
+    const READ_ONLY_VOLUME: u32 = 0x80000;
+    let (path, mut flags) = (wide(&root.to_string_lossy()), 0u32);
+    let ok = unsafe { GetVolumeInformationW(path.as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut(), std::ptr::null_mut(), &mut flags, std::ptr::null_mut(), 0) };
+    ok != 0 && flags & READ_ONLY_VOLUME != 0
+}
+
+/// If the PC restarts while USB keeps the board powered, CircuitPython 10 stays
+/// write-protected until the board restarts too. So restart it, then return the
+/// drive, whose letter may have changed.
+pub fn writable_root(b: &Board) -> Result<PathBuf, String> {
+    if !read_only(&b.root) { return Ok(b.root.clone()); }
+    const HELP: &str = "The board is write-protected. Unplug it, plug it back in and save again. Your changes stay in the app.";
+    let link = open_console(&b.uid).ok_or(HELP)?;
+    let pause = |ms| std::thread::sleep(Duration::from_millis(ms));
+    // Stop the firmware, then restart from the Python prompt.
+    let _ = link.send("\x03\x03");
+    pause(700);
+    let _ = link.send("\r\x03\rimport microcontroller; microcontroller.reset()\r"); // the port disappears here
+    pause(700);
+    drop(link);
+    for _ in 0..40 {
+        pause(500);
+        let back = find().into_iter().find(|f| f.key == b.key || !b.uid.is_empty() && f.uid == b.uid);
+        if let Some(f) = back.filter(|f| !read_only(&f.root)) { return Ok(f.root); }
+    }
+    Err(HELP.into())
+}
+
 pub type Listener = Box<dyn Fn(Value) + Send>;
 
 #[derive(Default)]

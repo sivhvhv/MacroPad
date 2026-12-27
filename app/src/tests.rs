@@ -226,3 +226,14 @@ fn board_packages_are_up_to_date() {
     let pack = root.join("boards/raspberry-pi-pico/CIRCUITPY");
     assert!(device::missing_libraries(&pack, &Hardware::pico_pad()).is_empty());
 }
+
+/// Needs a real board that is stuck: restart the PC while the board keeps its
+/// power, then run the tests with "-- --ignored". Writes nothing to the board.
+#[test]
+#[ignore]
+fn frees_a_write_protected_board() {
+    let b = crate::boards::find().into_iter().find(|b| b.kind == crate::boards::Kind::Circuit).expect("no board");
+    let start = std::time::Instant::now();
+    let root = crate::boards::writable_root(&b).unwrap();
+    println!("{} writable after {:?}", root.display(), start.elapsed());
+}

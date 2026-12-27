@@ -326,7 +326,7 @@ impl App {
         self.note = Some("Installing firmware. Do not unplug the board…".into());
         let mail = self.mail.clone();
         std::thread::spawn(move || {
-            let result = device::install_firmware(&b.root).map(|_| {
+            let result = boards::writable_root(&b).and_then(|root| device::install_firmware(&root)).map(|_| {
                 std::thread::sleep(Duration::from_secs(3)); // the board restarts
                 boards::open_console(&b.uid).or_else(|| boards::open_console(&b.uid))
             });
@@ -386,7 +386,7 @@ impl App {
         self.note = Some("Saving. Do not unplug the board…".into());
         std::thread::spawn(move || {
             let result = match link {
-                _ if b.kind == Kind::Circuit => device::save(&b.root, &files, &hw),
+                _ if b.kind == Kind::Circuit => boards::writable_root(&b).and_then(|root| device::save(&root, &files, &hw)),
                 Some(l) => arduino::save(&l, &macros, space, &hw).and_then(|_| {
                     let config = files.iter().find(|f| f.path == "config.json").map_or(&[][..], |f| &f.data);
                     device::save_local(&file, config).map_err(|e| e.to_string())
