@@ -14,4 +14,4 @@
 
 The second contact of each key goes to GND. Display: ST7789, 240×135, 1.14 inch.
 
-Copy `config.json` to the `CIRCUITPY` drive and start the app, or set everything up yourself with **Detect hardware…**. The first **Save** also transfers the firmware.
+Copy `config.json` to the `CIRCUITPY` drive and start the app, or set everything up yourself with **Detect hardware** (the chip icon). The first **Save** also transfers the firmware.

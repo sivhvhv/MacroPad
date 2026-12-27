@@ -6,7 +6,7 @@ The classic ESP32 cannot be a USB keyboard. It reports key presses to the app, a
 2. Open [`MacroPad/MacroPad.ino`](MacroPad/MacroPad.ino).
 3. Under **Tools**, select the board **ESP32 Dev Module** and the port, then click **Upload**.
 4. Close the serial monitor, unplug the board and plug it back in.
-5. Start `MacroPad.exe` and click **Detect hardware…**.
+5. Start `MacroPad.exe` and click **Detect hardware** (the chip icon).
 
 No additional libraries are needed. Displays are not supported.
 

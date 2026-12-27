@@ -229,7 +229,7 @@ fn row(ui: &mut Ui, p: Palette, title: &str, detail: &str, lit: bool, encoder: O
                 ui.label(RichText::new(detail).small().color(p.muted));
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let gone = Pill::new("✕").width(36.0).show(ui, p).on_hover_text(format!("Remove {title}")).clicked();
+                let gone = icon_button(ui, p, glyph::CLOSE, &format!("Remove {title}"), 36.0).clicked();
                 if let Some(e) = encoder {
                     ui.add_space(6.0);
                     if Pill::new("Swap direction").show(ui, p).clicked() { std::mem::swap(&mut e.a, &mut e.b); }

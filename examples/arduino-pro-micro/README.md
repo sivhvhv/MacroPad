@@ -11,6 +11,6 @@ The same applies to Leonardo and Micro. These boards are USB keyboards themselve
 The second contact of each key and the middle pin of the encoder go to GND.
 
 1. Install the [package for Leonardo and Micro](../../boards/arduino-leonardo-micro).
-2. Start the app and click **Detect hardware…**.
+2. Start the app and click **Detect hardware** (the chip icon).
 3. Press keys 1 to 8, turn the encoder to the right, then press the encoder.
 4. Set up the actions and click **Save**.

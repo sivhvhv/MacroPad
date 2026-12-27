@@ -7,8 +7,6 @@ use std::collections::HashSet;
 use std::time::Duration;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 
-const P: Palette = LILAC;
-
 /// Waits for a key press for one step.
 struct Capture { step: usize, mods: u32, down: HashSet<u32> }
 
@@ -20,44 +18,44 @@ pub struct State {
 
 impl State { pub fn capturing(&self) -> bool { self.capture.is_some() } }
 
-pub fn action(ui: &mut Ui, a: &mut KeyAction, title: &str, st: &mut State, names: &[(u32, String)]) {
+pub fn action(ui: &mut Ui, p: Palette, a: &mut KeyAction, title: &str, st: &mut State, names: &[(u32, String)]) {
     ui.label(RichText::new(title).font(serif(34.0)));
     ui.add_space(-6.0);
-    let summary = elide(ui, &a.summary(), italic(34.0), P.text, 306.0);
+    let summary = elide(ui, &a.summary(), italic(34.0), p.text, 306.0);
     ui.label(summary);
-    caption(ui, P, "What should happen?");
+    ui.add_space(16.0);
     let modes = Mode::ALL.map(Mode::title);
     let now = Mode::ALL.iter().position(|m| *m == a.mode);
-    if let Some(i) = dropdown(ui, P, "mode", &modes, now, 308.0) { a.set_mode(Mode::ALL[i]); *st = State::default(); }
+    if let Some(i) = dropdown(ui, p, "mode", &modes, now, 308.0) { a.set_mode(Mode::ALL[i]); *st = State::default(); }
 
-    if a.mode == Mode::Macro { macro_steps(ui, a, st, names); }
-    else if let Some(s) = a.steps.first_mut() { step(ui, s, 0, st, names, 308.0); }
+    if a.mode == Mode::Macro { macro_steps(ui, p, a, st, names); }
+    else if let Some(s) = a.steps.first_mut() { step(ui, p, s, 0, st, names, 308.0); }
 
     if a.mode == Mode::None { return; }
-    caption(ui, P, "Label in the app (optional)");
-    text_field(ui, P, "label", &mut a.label, 24, 1, 308.0);
+    ui.add_space(8.0);
+    text_field(ui, p, "label", "Name (optional)", &mut a.label, 24, 1, 308.0).on_hover_text("Shown in the app instead of the keys");
     ui.add_space(8.0);
 }
 
-fn macro_steps(ui: &mut Ui, a: &mut KeyAction, st: &mut State, names: &[(u32, String)]) {
-    caption(ui, P, if a.steps.is_empty() { "Add the first step:" } else { "The steps run from top to bottom:" });
+fn macro_steps(ui: &mut Ui, p: Palette, a: &mut KeyAction, st: &mut State, names: &[(u32, String)]) {
+    if a.steps.is_empty() { caption(ui, p, "Add the first step:"); } else { ui.add_space(8.0); }
     let count = a.steps.len();
     let mut change = None;
     for (i, s) in a.steps.iter_mut().enumerate() {
-        Frame::new().stroke(Stroke::new(1.0, P.line)).corner_radius(24).inner_margin(12).show(ui, |ui| {
+        Frame::new().stroke(Stroke::new(1.0, p.line)).corner_radius(24).inner_margin(12).show(ui, |ui| {
             ui.set_width(282.0);
             ui.push_id(i, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(format!("{}. {}", i + 1, s.kind.title())).font(bold(14.0)));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        for (icon, tip, to, on) in [("✕", "Delete step", None, true), ("↓", "Move down", Some(i + 1), i + 1 < count), ("↑", "Move up", i.checked_sub(1), i > 0)] {
-                            let r = ui.add_enabled_ui(on, |ui| Pill::new(icon).width(36.0).show(ui, P)).inner.on_hover_text(tip);
+                        for (icon, tip, to, on) in [(glyph::CLOSE, "Delete step", None, true), (glyph::DOWN, "Move down", Some(i + 1), i + 1 < count), (glyph::UP, "Move up", i.checked_sub(1), i > 0)] {
+                            let r = ui.add_enabled_ui(on, |ui| icon_button(ui, p, icon, tip, 34.0)).inner;
                             if r.clicked() { change = Some((i, to)); }
                             ui.add_space(4.0);
                         }
                     });
                 });
-                step(ui, s, i, st, names, 282.0);
+                step(ui, p, s, i, st, names, 282.0);
             });
         });
         ui.add_space(8.0);
@@ -70,58 +68,59 @@ fn macro_steps(ui: &mut Ui, a: &mut KeyAction, st: &mut State, names: &[(u32, St
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
         for kind in StepKind::ALL {
-            if Pill::new(&format!("+ {}", kind.title())).show(ui, P).clicked() { a.steps.push(Step::new(kind)); st.capture = None; }
+            if Pill::new(&format!("+ {}", kind.title())).show(ui, p).clicked() { a.steps.push(Step::new(kind)); st.capture = None; }
         }
     });
 }
 
-fn step(ui: &mut Ui, s: &mut Step, index: usize, st: &mut State, names: &[(u32, String)], width: f32) {
-    ui.add_space(10.0);
+fn step(ui: &mut Ui, p: Palette, s: &mut Step, index: usize, st: &mut State, names: &[(u32, String)], width: f32) {
+    ui.add_space(8.0);
     match s.kind {
         StepKind::Text => {
-            text_field(ui, P, "text", &mut s.text, 1000, 4, width);
+            text_field(ui, p, "text", "Text to type", &mut s.text, 1000, 4, width);
             let bad = keys::compile(&s.text).1;
             ui.add_space(4.0);
-            if !bad.is_empty() { ui.label(RichText::new(format!("Cannot be typed with your keyboard layout: {}", bad.join(" "))).small().color(P.warn)); }
-            ui.label(RichText::new("Do not enter passwords: the text is stored unencrypted.").small().color(P.muted));
+            if !bad.is_empty() { ui.label(RichText::new(format!("Cannot be typed with your keyboard layout: {}", bad.join(" "))).small().color(p.warn)); }
+            ui.label(RichText::new("Stored unencrypted, so no passwords.").small().color(p.muted));
         }
         StepKind::Media => {
             let items = keys::MEDIA.map(|m| m.1);
             let now = keys::MEDIA.iter().position(|m| m.0 == s.media);
-            if let Some(i) = dropdown(ui, P, "media", &items, now, width) { s.media = keys::MEDIA[i].0; }
+            if let Some(i) = dropdown(ui, p, "media", &items, now, width) { s.media = keys::MEDIA[i].0; }
         }
         StepKind::Delay => {
             ui.horizontal(|ui| {
-                let mut text = st.pause.as_ref().filter(|p| p.0 == index).map_or(s.ms.to_string(), |p| p.1.clone());
-                let r = text_field(ui, P, "pause", &mut text, 5, 1, 84.0);
+                let mut text = st.pause.as_ref().filter(|x| x.0 == index).map_or(s.ms.to_string(), |x| x.1.clone());
+                let r = text_field(ui, p, "pause", "", &mut text, 5, 1, 84.0);
                 text.retain(|c| c.is_ascii_digit());
                 if let (true, Ok(ms)) = (r.changed(), text.parse()) { s.ms = ms; }
-                if r.has_focus() { st.pause = Some((index, text)); } else if st.pause.as_ref().is_some_and(|p| p.0 == index) { st.pause = None; }
+                if r.has_focus() { st.pause = Some((index, text)); } else if st.pause.as_ref().is_some_and(|x| x.0 == index) { st.pause = None; }
                 ui.add_space(8.0);
                 ui.label("ms (1000 = 1 second)");
             });
         }
         StepKind::Keys => {
             let waiting = st.capture.as_ref().is_some_and(|c| c.step == index);
-            let r = record_button(ui, P, if waiting { "Press a key… (click to cancel)" } else { "Record key press" });
+            let r = record_button(ui, p, if waiting { "Press a key… (click to cancel)" } else { "Record key press" });
             if r.clicked() {
                 r.surrender_focus(); // otherwise Enter and Space would operate the button
                 st.capture = if waiting { None } else { Some(Capture { step: index, mods: 0, down: pressed().collect() }) };
             } else if waiting {
                 capture(ui, s, st);
             }
-            ui.add_space(12.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(5.0, 6.0);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let each = (width - 4.0 * 6.0) / 5.0; // all the same, flush with the fields
                 for (bit, name) in [(keys::CTRL, "Ctrl"), (keys::SHIFT, "Shift"), (keys::ALT, "Alt"), (keys::ALTGR, "AltGr"), (keys::WIN, "Win")] {
-                    let mut pill = Pill::new(name).strong(s.mods & bit != 0);
-                    pill.padding = 11.0;
-                    if pill.show(ui, P).clicked() { s.mods ^= bit; }
+                    let mut pill = Pill::new(name).width(each).strong(s.mods & bit != 0);
+                    pill.height = 38.0;
+                    if pill.show(ui, p).clicked() { s.mods ^= bit; }
                 }
             });
-            ui.add_space(6.0);
+            ui.add_space(8.0);
             let items: Vec<&str> = names.iter().map(|n| n.1.as_str()).collect();
-            if let Some(i) = dropdown(ui, P, "key", &items, names.iter().position(|n| n.0 == s.code), width) { s.code = names[i].0; }
+            if let Some(i) = dropdown(ui, p, "key", &items, names.iter().position(|n| n.0 == s.code), width) { s.code = names[i].0; }
         }
     }
 }

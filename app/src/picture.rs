@@ -73,6 +73,30 @@ mod wic {
     }
 }
 
+/// A small, strongly blurred copy that fills w × h, as the background behind the image.
+pub fn backdrop(img: &Image, w: usize, h: usize) -> Image {
+    // Black bars around the image must not darken the background.
+    let lit = |x: usize, y: usize| { let at = (y * img.w + x) * 4; img.px[at + 3] > 24 && img.px[at..at + 3].iter().any(|c| *c > 12) };
+    let rows: Vec<usize> = (0..img.h).filter(|y| (0..img.w).any(|x| lit(x, *y))).collect();
+    let cols: Vec<usize> = (0..img.w).filter(|x| (0..img.h).any(|y| lit(*x, y))).collect();
+    let span = |v: &[usize], all: usize| match v { [] => (0.0, all as f32), _ => (v[0] as f32, (v[v.len() - 1] + 1 - v[0]) as f32) };
+    let ((x0, iw), (y0, ih)) = (span(&cols, img.w), span(&rows, img.h));
+    let step = (iw / w as f32).min(ih / h as f32); // fill the area, cut off the rest
+    let (x0, y0) = (x0 + (iw - step * w as f32) / 2.0, y0 + (ih - step * h as f32) / 2.0);
+    const N: usize = 6; // samples per pixel and direction
+    let small = image::RgbaImage::from_fn(w as u32, h as u32, |x, y| {
+        let mut sum = [0f32; 3];
+        for i in 0..N * N {
+            let at = |start: f32, k: u32, part: usize, max: usize| ((start + (k as f32 + (part as f32 + 0.5) / N as f32) * step) as usize).min(max - 1);
+            let p = (at(y0, y, i / N, img.h) * img.w + at(x0, x, i % N, img.w)) * 4;
+            for k in 0..3 { sum[k] += img.px[p + k] as f32 * img.px[p + 3] as f32 / 255.0; }
+        }
+        let [r, g, b] = sum.map(|v| (v / (N * N) as f32 * 0.85) as u8); // a little darker, so the image stands out
+        image::Rgba([r, g, b, 255])
+    });
+    Image { w, h, px: image::imageops::blur(&small, w as f32 / 16.0).into_raw() }
+}
+
 pub fn cover_scale(f: Format, s: &Image) -> f64 { (f.w as f64 / s.w as f64).max(f.h as f64 / s.h as f64) }
 pub fn fit_zoom(f: Format, s: &Image) -> f64 { (f.w as f64 / s.w as f64).min(f.h as f64 / s.h as f64) / cover_scale(f, s) }
 

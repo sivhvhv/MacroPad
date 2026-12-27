@@ -13,4 +13,4 @@ For the ESP32-S3-DevKitC-1 with CircuitPython. Use the port labeled **USB**, not
 
 The second contact of each key and the middle pin of the encoders go to GND. Display: SSD1306, 128×64.
 
-Copy `config.json` to the `CIRCUITPY` drive and start the app, or set everything up yourself with **Detect hardware…**. The first **Save** also transfers the firmware.
+Copy `config.json` to the `CIRCUITPY` drive and start the app, or set everything up yourself with **Detect hardware** (the chip icon). The first **Save** also transfers the firmware.

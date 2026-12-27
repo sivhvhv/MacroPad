@@ -5,7 +5,7 @@ These boards cannot be a USB keyboard. They report key presses to the app, and t
 1. Open [`MacroPad/MacroPad.ino`](MacroPad/MacroPad.ino) in the [Arduino IDE](https://www.arduino.cc/en/software).
 2. Under **Tools**, select your board and the port, then click **Upload**.
 3. Close the serial monitor, unplug the board and plug it back in.
-4. Start `MacroPad.exe` and click **Detect hardware…**.
+4. Start `MacroPad.exe` and click **Detect hardware** (the chip icon).
 
 No additional libraries are needed. Displays are not supported.
 

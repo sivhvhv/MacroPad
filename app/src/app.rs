@@ -6,7 +6,7 @@ use crate::model::*;
 use crate::picture::{self, Format};
 use crate::theme::{self, *};
 use crate::wizard::{Outcome, Wizard};
-use crate::{edit, keys};
+use crate::{autostart, edit, keys};
 use eframe::egui::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -49,6 +49,9 @@ impl Snapshot {
 
 const UNDO_STEPS: usize = 50;
 
+/// Blurred background and the image it was made from.
+struct Backdrop { source: Option<Arc<picture::Image>>, revision: u64, texture: TextureHandle }
+
 #[derive(Clone, Copy, PartialEq)]
 enum Pick { Image, Sketch }
 
@@ -57,8 +60,11 @@ pub struct App {
     mail: Mail,
     rx: Receiver<Msg>,
     pub dark: bool,
+    autostart: bool,
+    pub background: bool, // start minimized
     gradients: Gradients,
     pictures: HashMap<u64, (TextureHandle, TextureHandle)>, // preview, thumbnail
+    backdrop: Option<Backdrop>,
     key_names: Vec<(u32, String)>,
 
     boards: Vec<Board>,
@@ -99,7 +105,7 @@ impl App {
         let dark = load_dark(&settings);
         theme::apply(ctx, if dark { DARK } else { LIGHT });
         let mut app = App {
-            settings, mail: Mail { tx, ctx: ctx.clone() }, rx, dark, gradients: Gradients::new(ctx), pictures: HashMap::new(), key_names: keys::all(),
+            settings, mail: Mail { tx, ctx: ctx.clone() }, rx, dark, autostart: autostart::enabled(), background: false, gradients: Gradients::new(ctx), pictures: HashMap::new(), backdrop: None, key_names: keys::all(),
             boards: vec![], board: None, last_key: None, hw: Hardware::pico_pad(), format: Format::default(),
             link: None, link_no: 0, native_hid: false, space: 0, player: None, host_profile: 0,
             profiles: vec![], current: 0, slot: 0, undo: vec![],
@@ -129,7 +135,7 @@ impl App {
 
     // -------------------------------------------------------------- Board
 
-    fn receive(&mut self) { while let Ok(m) = self.rx.try_recv() { self.handle(m); } }
+    pub fn receive(&mut self) { while let Ok(m) = self.rx.try_recv() { self.handle(m); } }
 
     fn handle(&mut self, m: Msg) {
         match m {
@@ -457,6 +463,15 @@ impl App {
 
     pub fn ready(&self) -> bool { self.board.as_ref().is_some_and(|b| b.kind == Kind::Circuit || b.kind == Kind::Arduino && self.link.is_some()) }
 
+    /// Only what matters right now; `status` has all details.
+    fn short_status(&self) -> String {
+        let Some(b) = &self.board else { return self.status() };
+        if let Some(n) = &self.note { n.clone() }
+        else if self.dirty && b.kind != Kind::Setup { "Not saved".into() }
+        else if b.kind == Kind::Arduino && self.link.is_some() && !self.native_hid { "Keep the app open, it runs the macros".into() }
+        else { b.title.clone() }
+    }
+
     pub fn status(&self) -> String {
         let Some(b) = &self.board else { return "No board found. Connect your MacroPad via USB.".into() };
         let mut parts = vec![b.title.clone()];
@@ -540,10 +555,23 @@ impl App {
         self.pictures.get(&rev).map(|t| (t.0.id(), t.1.id()))
     }
 
+    /// The image of the current profile, blurred, as the background behind it.
+    fn backdrop(&mut self) -> Option<TextureHandle> {
+        let q = &self.profiles[self.current];
+        let (source, revision) = (q.source.clone(), if q.source.is_some() { 0 } else { q.revision });
+        let same = |b: &Backdrop| b.revision == revision && b.source.as_ref().map(Arc::as_ptr) == source.as_ref().map(Arc::as_ptr);
+        if !self.backdrop.as_ref().is_some_and(same) {
+            let stored = if source.is_none() { picture::decode(q.bmp.as_ref()?) } else { None };
+            let b = picture::backdrop(source.as_deref().or(stored.as_ref())?, 108, 58);
+            let texture = self.mail.ctx.load_texture("backdrop", ColorImage::from_rgba_unmultiplied([b.w, b.h], &b.px), TextureOptions::LINEAR);
+            self.backdrop = Some(Backdrop { source, revision, texture });
+        }
+        self.backdrop.as_ref().map(|b| b.texture.clone())
+    }
+
     // ------------------------------------------------------ User interface
 
     pub fn draw(&mut self, ui: &mut Ui) {
-        self.receive();
         let p = self.palette();
         let ctx = ui.ctx().clone();
         let full = ui.max_rect();
@@ -567,12 +595,11 @@ impl App {
             for (id, rect) in [("left", left), ("mid", mid), ("side", side)] {
                 let mut ui = child(ui, id, rect, Layout::top_down(Align::Min));
                 if self.busy { ui.disable(); }
-                match id { "left" => self.profile_list(&mut ui, p), "mid" => self.profile_view(&mut ui, p), _ => self.editor(&mut ui) }
+                match id { "left" => self.profile_list(&mut ui, p), "mid" => self.profile_view(&mut ui, p), _ => self.editor(&mut ui, p) }
             }
         }
         self.show_dialog(&ctx, p);
         self.settle(&ctx);
-        self.closing(&ctx);
     }
 
     fn drop_file(&mut self, ctx: &Context) {
@@ -587,17 +614,29 @@ impl App {
         let enabled = !self.busy && (!self.undo.is_empty() || self.changed.is_some());
         if ui.add_enabled_ui(enabled, |ui| undo_button(ui, p)).inner.on_hover_text("Undo the last change (Ctrl+Z)").clicked() { self.undo(); }
         ui.add_space(8.0);
-        let label = match &self.board {
-            Some(b) if b.kind == Kind::Setup => "What to do next…",
-            Some(b) if b.kind == Kind::Arduino && self.link.is_none() => "Save sketch…",
-            _ => "Detect hardware…",
+        // The next step is written out, everything else is only a symbol.
+        let next = match &self.board {
+            Some(b) if b.kind == Kind::Setup => Some("What to do next…"),
+            Some(b) if b.kind == Kind::Arduino && self.link.is_none() => Some("Save sketch…"),
+            Some(_) if self.hw.slots() == 0 => Some("Detect hardware…"),
+            _ => None,
         };
         let enabled = self.board.is_some() && !self.busy && !self.connecting;
-        if ui.add_enabled_ui(enabled, |ui| Pill::new(label).big().show(ui, p)).inner.clicked() { self.detect_hardware(); }
-        ui.add_space(18.0);
-        if switch(ui, p, "Dark Mode", &mut self.dark).changed() {
+        let button = ui.add_enabled_ui(enabled, |ui| match next {
+            Some(label) => Pill::new(label).big().show(ui, p),
+            None => icon_button(ui, p, glyph::CHIP, "Detect hardware", 44.0),
+        }).inner;
+        if button.clicked() { self.detect_hardware(); }
+        ui.add_space(8.0);
+        if icon_switch(ui, p, glyph::MOON, "Dark Mode", 44.0, &mut self.dark).changed() {
             theme::apply(ui.ctx(), self.palette());
             if save_dark(&self.settings, self.dark).is_err() { self.note = Some("Could not save the Dark Mode setting.".into()); }
+        }
+        ui.add_space(8.0);
+        let mut on = self.autostart;
+        if icon_switch(ui, p, glyph::POWER, "Autostart with Windows", 44.0, &mut on).changed() {
+            if autostart::set(on).is_err() { self.note = Some("Could not change the autostart.".into()); }
+            self.autostart = autostart::enabled();
         }
         if self.boards.len() > 1 || self.boards.len() == 1 && self.board.is_none() {
             ui.add_space(16.0);
@@ -619,7 +658,7 @@ impl App {
             ui.painter().circle_filled(dot.center(), 5.0, rgb(if self.ready() { 0x1E9E5A } else { 0x9AA1AF }));
             ui.add_space(10.0);
             let status = self.status();
-            let mut job = text::LayoutJob::simple(status.clone(), sans(13.0), p.text, ui.available_width());
+            let mut job = text::LayoutJob::simple(self.short_status(), sans(13.0), p.text, ui.available_width());
             job.wrap.max_rows = 3;
             let galley = ui.painter().layout_job(job);
             ui.label(galley).on_hover_text(status);
@@ -630,7 +669,7 @@ impl App {
         ui.add_space(4.0);
         title(ui, p, "Profiles");
         ui.add_space(10.0);
-        let height = ui.available_height() - 86.0;
+        let height = ui.available_height() - 50.0;
         let mut clicked = None;
         ScrollArea::vertical().id_salt("profiles").max_height(height).min_scrolled_height(height).auto_shrink([false, false]).show(ui, |ui| {
             for i in 0..self.profiles.len() {
@@ -657,22 +696,20 @@ impl App {
         });
         if let Some(i) = clicked { self.select(i); }
         ui.add_space(8.0);
-        for (a, b) in [("Move up", "Move down"), ("New", "Delete")] {
-            ui.horizontal(|ui| {
-                let one = Pill::new(a).width(96.0).show(ui, p).clicked();
-                ui.add_space(6.0);
-                let two = Pill::new(b).width(96.0).show(ui, p).clicked();
-                match (a, one, two) {
-                    ("New", true, _) => self.add_profile(),
-                    ("New", _, true) if self.profiles.len() == 1 => self.info("Not possible", "The last profile cannot be deleted."),
-                    ("New", _, true) => self.confirm("Delete profile?", format!("Delete the profile “{}”?", self.profiles[self.current].name), "Delete", Ask::DeleteProfile),
-                    (_, true, _) => self.move_profile(-1),
-                    (_, _, true) => self.move_profile(1),
-                    _ => {}
+        ui.horizontal(|ui| {
+            for (icon, name) in [(glyph::ADD, "New profile"), (glyph::UP, "Move up"), (glyph::DOWN, "Move down"), (glyph::DELETE, "Delete profile")] {
+                let hit = icon_button(ui, p, icon, name, 40.0).clicked();
+                ui.add_space(12.6);
+                match name {
+                    _ if !hit => {}
+                    "New profile" => self.add_profile(),
+                    "Move up" => self.move_profile(-1),
+                    "Move down" => self.move_profile(1),
+                    _ if self.profiles.len() == 1 => self.info("Not possible", "The last profile cannot be deleted."),
+                    _ => self.confirm("Delete profile?", format!("Delete the profile “{}”?", self.profiles[self.current].name), "Delete", Ask::DeleteProfile),
                 }
-            });
-            ui.add_space(6.0);
-        }
+            }
+        });
     }
 
     fn profile_view(&mut self, ui: &mut Ui, p: Palette) {
@@ -705,7 +742,10 @@ impl App {
         let s = (392.0 / self.format.w as f32).min(230.0 / self.format.h as f32);
         let size = vec2(self.format.w as f32, self.format.h as f32) * s;
         let (stage, _) = ui.allocate_exact_size(vec2(540.0, size.y.round() + 68.0), Sense::hover());
-        textured(ui, stage, 34, &self.gradients.stage);
+        match self.backdrop() {
+            Some(tex) => textured(ui, stage, 34, &tex),
+            None => textured(ui, stage, 34, &self.gradients.stage),
+        }
         let screen = Rect::from_center_size(stage.center(), size);
         ui.painter().rect_filled(screen, 0, Color32::BLACK);
         let picture = self.picture(self.current);
@@ -715,7 +755,8 @@ impl App {
             ui.painter().galley(screen.center() - name.size() / 2.0, name, Color32::WHITE);
         }
         let has_source = self.profiles[self.current].source.is_some();
-        let r = ui.interact(screen, Id::unique("preview"), Sense::click_and_drag()).on_hover_cursor(if has_source { CursorIcon::Grab } else { CursorIcon::PointingHand });
+        let tip = if has_source { "Drag to move, mouse wheel to zoom" } else { "Click or drop an image here" };
+        let r = ui.interact(screen, Id::unique("preview"), Sense::click_and_drag()).on_hover_text(tip).on_hover_cursor(if has_source { CursorIcon::Grab } else { CursorIcon::PointingHand });
         if has_source && r.dragged() && r.drag_delta() != Vec2::ZERO {
             let d = r.drag_delta() / s;
             let f = self.format;
@@ -732,37 +773,32 @@ impl App {
 
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            for name in ["Choose image…", "Fill", "Whole image", "Rotate", "Remove"] {
-                let hit = Pill::new(name).show(ui, p).clicked();
+            let loaded = self.profiles[self.current].source.clone();
+            for (icon, name) in [(glyph::PICTURE, "Choose image"), (glyph::FILL, "Fill the display"), (glyph::WHOLE, "Whole image"), (glyph::ROTATE, "Rotate image"), (glyph::CLOSE, "Remove image")] {
+                let enabled = match name { "Choose image" => true, "Remove image" => self.profiles[self.current].bmp.is_some(), _ => loaded.is_some() };
+                let hit = ui.add_enabled_ui(enabled, |ui| icon_button(ui, p, icon, name, 38.0)).inner.clicked();
                 ui.add_space(7.0);
                 if !hit { continue; }
-                match (name, self.profiles[self.current].source.clone()) {
-                    ("Choose image…", _) => self.pick = Some(Pick::Image),
-                    ("Fill", _) => self.set_zoom(1.0, true),
+                match (name, &loaded) {
+                    ("Choose image", _) => self.pick = Some(Pick::Image),
+                    ("Fill the display", _) => self.set_zoom(1.0, true),
                     ("Whole image", _) => self.set_zoom(0.0, true),
-                    ("Rotate", Some(img)) => { self.profiles[self.current].source = Some(Arc::new(img.rotated())); self.set_zoom(1.0, true); }
-                    ("Remove", _) => { let q = &mut self.profiles[self.current]; q.source = None; q.set_bmp(None); self.touch(); }
+                    ("Rotate image", Some(img)) => { self.profiles[self.current].source = Some(Arc::new(img.rotated())); self.set_zoom(1.0, true); }
+                    ("Remove image", _) => { let q = &mut self.profiles[self.current]; q.source = None; q.set_bmp(None); self.touch(); }
                     _ => {}
                 }
             }
-        });
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.label("Zoom");
             ui.add_space(10.0);
             let q = &self.profiles[self.current];
             let (zoom, min) = (q.zoom, q.source.as_ref().map_or(0.2, |s| picture::fit_zoom(self.format, s)));
-            let enabled = q.source.is_some();
-            let new = ui.add_enabled_ui(enabled, |ui| slider(ui, p, Id::unique("zoom"), 296.0, zoom, min..=5.0)).inner;
+            let new = ui.add_enabled_ui(loaded.is_some(), |ui| slider(ui, p, Id::unique("zoom"), 250.0, zoom, min..=5.0)).inner;
             if let Some(z) = new { self.set_zoom(z, false); }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let Some(d) = &mut self.hw.display else { return };
-                if switch(ui, p, "Rotate display 180°", &mut d.flip).on_hover_text("Rotates the picture on the MacroPad, not this preview").changed() { self.touch(); }
+                if icon_switch(ui, p, glyph::FLIP, "Turn the picture on the MacroPad by 180°", 38.0, &mut d.flip).changed() { self.touch(); }
             });
         });
-        ui.add_space(4.0);
-        ui.label(RichText::new("Drop an image here, then drag to move it and use the mouse wheel to zoom.").small().color(p.muted));
-        ui.add_space(10.0);
+        ui.add_space(16.0);
     }
 
     fn key_view(&mut self, ui: &mut Ui, p: Palette) {
@@ -796,7 +832,7 @@ impl App {
                     if i % 5 == 0 { rgb(0x1D0D10) } else { Color32::WHITE } // only the light gradient needs dark text
                 };
                 let ring = if fixed { Color32::TRANSPARENT } else if i == self.slot { p.text } else if r.hovered() || r.has_focus() { p.accent } else { Color32::TRANSPARENT };
-                ui.painter().rect_stroke(rect, 26, Stroke::new(3.0, ring), StrokeKind::Inside);
+                ui.painter().rect_stroke(rect, 26, Stroke::new(2.0, ring), StrokeKind::Inside);
                 ui.painter().text(rect.min + vec2(17.0, 12.0), Align2::LEFT_TOP, &title, sans(12.5), color);
                 let galley = elide(ui, name, serif(22.0), color, width - 34.0);
                 ui.painter().galley(pos2(rect.left() + 17.0, rect.bottom() - 10.0 - galley.size().y), galley, color);
@@ -808,11 +844,10 @@ impl App {
         }
     }
 
-    fn editor(&mut self, ui: &mut Ui) {
+    fn editor(&mut self, ui: &mut Ui, p: Palette) {
         let rect = ui.max_rect();
-        textured(ui, rect, 34, &self.gradients.lilac);
+        ui.painter().rect_filled(rect, 34, p.editor);
         if self.hw.slots() == 0 || self.hw.is_fixed(self.slot) { return; }
-        theme::style(ui.style_mut(), LILAC);
         let title = self.hw.slot_title(self.slot);
         let saved = self.saved_action();
         let Some(action) = self.profiles[self.current].slot_mut(&self.hw, self.slot) else { return };
@@ -821,9 +856,9 @@ impl App {
         let mut ui = ui.new_child(UiBuilder::new().id_salt(("editor", self.current, self.slot)).max_rect(inner).layout(Layout::top_down(Align::Min)));
         ScrollArea::vertical().id_salt("steps").auto_shrink([false, false]).show(&mut ui, |ui| {
             ui.set_width(308.0);
-            edit::action(ui, &mut new, &title, &mut self.edit, &self.key_names);
+            edit::action(ui, p, &mut new, &title, &mut self.edit, &self.key_names);
             ui.add_space(10.0);
-            let button = ui.add_enabled_ui(new != saved, |ui| Pill::new("Reset").width(308.0).show(ui, LILAC)).inner;
+            let button = ui.add_enabled_ui(new != saved, |ui| Pill::new("Reset").width(308.0).show(ui, p)).inner;
             if button.on_hover_text(format!("Set {title} back to how it was last saved")).clicked() { new = saved.clone(); self.edit = Default::default(); }
         });
         if new != *action { *action = new; self.touch(); }
@@ -864,6 +899,7 @@ impl App {
         if self.busy || self.edit.capturing() { ctx.send_viewport_cmd(ViewportCommand::CancelClose); }
         else if self.dirty {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(false)); // the question must be visible
             self.confirm("Close anyway?", "There are changes that are not saved to the board yet.", "Close", Ask::Quit);
         }
     }
@@ -883,6 +919,14 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// Also runs while the window is minimized, unlike `ui`: the app still has
+    /// to run the macros for boards that are not a USB keyboard.
+    fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        if std::mem::take(&mut self.background) { ctx.send_viewport_cmd(ViewportCommand::Minimized(true)); }
+        self.receive();
+        self.closing(ctx);
+    }
+
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.draw(ui);
         // Open Windows file dialogs only after drawing, they block the window.

@@ -38,7 +38,7 @@ impl Stage {
     fn frame(&mut self, events: Vec<Event>) {
         self.time += 0.05;
         let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1204.0, 801.0))), time: Some(self.time), focused: true, events, ..Default::default() };
-        let mut out = self.ctx.run_ui(input, |ui| self.app.draw(ui));
+        let mut out = self.ctx.run_ui(input, |ui| { self.app.receive(); self.app.draw(ui) });
         out.textures_delta.clear(); // nothing is drawn here
         if let Some(u) = out.platform_output.accesskit_update {
             self.labels = u.nodes.iter().filter_map(|(_, n)| {
@@ -127,6 +127,12 @@ fn dark_mode_is_remembered() {
     assert!(!s.app.dark && !load_dark(&settings));
     s.click("Dark Mode");
     assert!(s.app.dark && load_dark(&settings));
+}
+
+#[test]
+fn autostart_switch_is_shown() {
+    let s = Stage::new("autostart");
+    assert!(s.find("Autostart").is_some());
 }
 
 #[test]
@@ -220,4 +226,28 @@ fn dragging_zoom_is_one_step() {
     s.frame(vec![Event::Key { key: Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::CTRL | Modifiers::COMMAND }]);
     s.frames(2);
     assert_eq!(s.profile().zoom, 1.0);
+}
+
+#[test]
+fn icons_explain_themselves() {
+    let mut s = Stage::connected("icons", "raspberry-pi-pico");
+    for name in ["Detect hardware", "Rotate image", "Move up"] {
+        let at = s.find(name).unwrap().center();
+        let count = |s: &Stage| s.labels.iter().filter(|l| l.0 == name).count();
+        let before = count(&s);
+        s.frame(vec![Event::PointerMoved(at)]);
+        s.frames(30);
+        assert!(count(&s) > before, "no hover text for {name}");
+        s.frame(vec![Event::PointerMoved(pos2(5.0, 5.0))]);
+        s.frames(5);
+    }
+}
+
+#[test]
+fn background_ignores_black_bars() {
+    // Red picture with black bars at the top and bottom.
+    let px = (0..100 * 80).flat_map(|i| if (20..60).contains(&(i / 100)) { [200u8, 0, 0, 255] } else { [0, 0, 0, 255] }).collect();
+    let b = crate::picture::backdrop(&crate::picture::Image { w: 100, h: 80, px }, 108, 58);
+    assert_eq!(b.px.len(), 108 * 58 * 4);
+    assert!(b.px.chunks(4).all(|c| c[0] > 150 && c[1] == 0 && c[3] == 255));
 }

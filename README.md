@@ -15,6 +15,7 @@ A Windows app and firmware for DIY macro keyboards built with a Raspberry Pi Pic
 - **Profiles:** As many as you like, switched with a key or an encoder.
 - **Undo:** The arrow at the top or Ctrl+Z takes back the last change. **Reset** sets a key back to how it was last saved.
 - **Dark Mode:** Your choice is remembered.
+- **Autostart:** Starts with Windows, minimized in the taskbar. If you move `MacroPad.exe`, switch it on again.
 
 ## Supported boards
 
@@ -41,7 +42,7 @@ Uno, Nano, Mega and the classic ESP32 cannot act as a USB keyboard. They report 
 
 1. **Prepare the board:** Open your board in the [`boards/`](boards) folder and follow the short guide. It contains exactly the files the board needs.
 2. **Build the app**, see below. `MacroPad.exe` is then in the main folder.
-3. **Start `MacroPad.exe`** and click **Detect hardware…**.
+3. **Start `MacroPad.exe`** and click **Detect hardware** (the chip icon).
 4. Set up your keys and click **Save**.
 
 ## Building the app
