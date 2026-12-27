@@ -1,4 +1,4 @@
-//! Farben, Schriften, Verläufe und eigene Bedienelemente.
+//! Colors, fonts, gradients and custom widgets.
 use eframe::egui::style::StyleModifier;
 use eframe::egui::*;
 use std::sync::Arc;
@@ -19,7 +19,7 @@ const fn palette(c: [u32; 12]) -> Palette {
 }
 pub const LIGHT: Palette = palette([0xD9D5CE, 0xF1EEE8, 0xF1EEE8, 0xBDB6AC, 0x1A1618, 0x5A5256, 0xC22A6B, 0xE6C9D8, 0x96290F, 0x8D858A, 0x1A1618, 0xF6F2EE]);
 pub const DARK: Palette = palette([0x000000, 0x141315, 0x1E1C1F, 0x383439, 0xF6F2EE, 0xA69FA6, 0xEC5C9C, 0x4A2036, 0xF0A083, 0x5C555D, 0xF6F2EE, 0x1A1618]);
-/// Das Bearbeiten-Feld ist in beiden Modi fliederfarben und hat deshalb eigene Farben.
+/// The editor panel is lilac in both modes, so it has its own colors.
 pub const LILAC: Palette = palette([0xD9B3CF, 0xF5E8F0, 0xEFDBE8, 0xB58BAA, 0x1D1119, 0x4A2F41, 0xA01F5C, 0xDDB8D1, 0x7A1414, 0x94668A, 0x1D1119, 0xFFFFFF]);
 pub const PINK: Color32 = rgb(0xE0397F);
 
@@ -28,7 +28,7 @@ pub fn bold(size: f32) -> FontId { FontId::new(size, FontFamily::Name("bold".int
 pub fn serif(size: f32) -> FontId { FontId::new(size, FontFamily::Name("serif".into())) }
 pub fn italic(size: f32) -> FontId { FontId::new(size, FontFamily::Name("italic".into())) }
 
-/// Schriften aus Windows laden; fehlt eine, gilt die nächste passende.
+/// Load fonts from Windows; if one is missing, use the next best.
 pub fn load_fonts(ctx: &Context) {
     let mut f = FontDefinitions::default();
     let dir = std::env::var("WINDIR").unwrap_or(r"C:\Windows".into()) + r"\Fonts\";
@@ -36,7 +36,7 @@ pub fn load_fonts(ctx: &Context) {
         for (file, sitka) in files {
             let Ok(data) = std::fs::read(format!("{dir}{file}")) else { continue };
             let mut font = FontData::from_owned(data);
-            // Sitka ist für große Überschriften feiner gezeichnet ("Sitka Display").
+            // Sitka has a finer cut for large headings ("Sitka Display").
             if *sitka { font.tweak.coords.push(b"opsz", 23.0); }
             f.font_data.insert(name.into(), Arc::new(font));
             return true;
@@ -61,7 +61,7 @@ pub fn load_fonts(ctx: &Context) {
     ctx.set_fonts(f);
 }
 
-/// Die eingebauten Bedienelemente von egui an das Design anpassen.
+/// Adapt egui's built-in widgets to the design.
 pub fn style(s: &mut Style, p: Palette) {
     s.spacing.item_spacing = vec2(0.0, 0.0);
     s.spacing.button_padding = vec2(15.0, 6.0);
@@ -96,12 +96,12 @@ pub fn style(s: &mut Style, p: Palette) {
 pub fn apply(ctx: &Context, p: Palette) {
     ctx.all_styles_mut(|s| style(s, p));
     let theme = if p == LIGHT { SystemTheme::Light } else { SystemTheme::Dark };
-    ctx.send_viewport_cmd(ViewportCommand::SetTheme(theme)); // Titelleiste von Windows
+    ctx.send_viewport_cmd(ViewportCommand::SetTheme(theme)); // Windows title bar
 }
 
-// -------------------------------------------------------------- Verläufe
+// ------------------------------------------------------------- Gradients
 
-/// Farbverläufe als kleine Texturen, die beim Zeichnen gestreckt werden.
+/// Color gradients as small textures that are stretched when drawn.
 pub struct Gradients { pub tiles: Vec<TextureHandle>, pub stage: TextureHandle, pub lilac: TextureHandle }
 
 type Stops = &'static [(f32, u32)];
@@ -144,9 +144,9 @@ pub fn textured(ui: &Ui, rect: Rect, radius: u8, tex: &TextureHandle) {
     ui.painter().add(epaint::RectShape::filled(rect, radius, Color32::WHITE).with_texture(tex.id(), FULL));
 }
 
-// ------------------------------------------------------- Bedienelemente
+// --------------------------------------------------------------- Widgets
 
-/// Einzeiliger Text, der am Ende mit "…" gekürzt wird.
+/// Single-line text, shortened with "…" at the end.
 pub fn elide(ui: &Ui, text: &str, font: FontId, color: Color32, width: f32) -> Arc<Galley> {
     let mut job = text::LayoutJob::single_section(text.replace('\n', " "), TextFormat::simple(font, color));
     job.wrap = text::TextWrapping::truncate_at_width(width);
@@ -167,7 +167,7 @@ impl<'a> Pill<'a> {
     pub fn new(text: &'a str) -> Self { Pill { text, width: None, height: 36.0, padding: 13.0, strong: false } }
     pub fn width(mut self, w: f32) -> Self { self.width = Some(w); self }
     pub fn big(mut self) -> Self { self.height = 44.0; self.padding = 18.0; self }
-    /// Gefüllt: Hauptknopf oder eingeschalteter Umschalter.
+    /// Filled: main button or a toggle that is on.
     pub fn strong(mut self, on: bool) -> Self { self.strong = on; self }
 
     pub fn show(self, ui: &mut Ui, p: Palette) -> Response {
@@ -184,9 +184,9 @@ impl<'a> Pill<'a> {
 }
 
 pub fn save_button(ui: &mut Ui, p: Palette) -> Response {
-    let galley = ui.painter().layout_no_wrap("Speichern".into(), bold(14.0), p.on_text);
+    let galley = ui.painter().layout_no_wrap("Save".into(), bold(14.0), p.on_text);
     let (rect, r) = ui.allocate_exact_size(vec2(galley.size().x + 65.0, 44.0), Sense::click());
-    describe(&r, Role::Button, ui, "Speichern");
+    describe(&r, Role::Button, ui, "Save");
     ui.painter().rect(rect, 22, p.on, border(ui, &r, p.line, p.accent), StrokeKind::Inside);
     ui.painter().galley(pos2(rect.left() + 18.0, rect.center().y - galley.size().y / 2.0), galley, p.on_text);
     let c = pos2(rect.right() - 22.0, rect.center().y);
@@ -195,10 +195,10 @@ pub fn save_button(ui: &mut Ui, p: Palette) -> Response {
     r.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// Runder Knopf mit gebogenem Pfeil nach links.
+/// Round button with a curved arrow to the left.
 pub fn undo_button(ui: &mut Ui, p: Palette) -> Response {
     let (rect, r) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::click());
-    describe(&r, Role::Button, ui, "Rückgängig");
+    describe(&r, Role::Button, ui, "Undo");
     ui.painter().rect(rect, 22, p.input, border(ui, &r, p.line, p.accent), StrokeKind::Inside);
     let (c, pen) = (rect.center(), Stroke::new(1.8, p.text));
     let mut path = vec![c + vec2(-7.0, -3.0)];
@@ -212,7 +212,7 @@ pub fn undo_button(ui: &mut Ui, p: Palette) -> Response {
     r.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// Dunkler Knopf mit pinkem Punkt.
+/// Dark button with a pink dot.
 pub fn record_button(ui: &mut Ui, p: Palette, text: &str) -> Response {
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
     describe(&r, Role::Button, ui, text);
@@ -239,7 +239,7 @@ pub fn switch(ui: &mut Ui, p: Palette, text: &str, on: &mut bool) -> Response {
     r.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// Schieberegler; liefert den neuen Wert, wenn der Nutzer ihn bewegt.
+/// Slider; returns the new value when the user moves it.
 pub fn slider(ui: &mut Ui, p: Palette, id: Id, width: f32, value: f64, range: std::ops::RangeInclusive<f64>) -> Option<f64> {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 28.0), Sense::hover());
     let r = ui.interact(rect, id, Sense::click_and_drag());
@@ -265,7 +265,7 @@ pub fn slider(ui: &mut Ui, p: Palette, id: Id, width: f32, value: f64, range: st
     new.filter(|n| *n != value)
 }
 
-/// Auswahlliste; liefert den Index, wenn etwas anderes gewählt wurde.
+/// Dropdown; returns the index when something else was selected.
 pub fn dropdown<S: AsRef<str>>(ui: &mut Ui, p: Palette, id: impl std::hash::Hash + std::fmt::Debug, items: &[S], selected: Option<usize>, width: f32) -> Option<usize> {
     let current = selected.and_then(|i| items.get(i)).map_or("", |s| s.as_ref());
     let mut picked = None;
@@ -288,7 +288,7 @@ pub fn dropdown<S: AsRef<str>>(ui: &mut Ui, p: Palette, id: impl std::hash::Hash
     picked.filter(|i| Some(*i) != selected)
 }
 
-/// Eingabefeld mit runden Ecken.
+/// Input field with rounded corners.
 pub fn text_field(ui: &mut Ui, p: Palette, id: impl std::hash::Hash + std::fmt::Debug, text: &mut String, limit: usize, lines: usize, width: f32) -> Response {
     let edit = if lines > 1 { TextEdit::multiline(text).desired_rows(lines) } else { TextEdit::singleline(text) };
     let id = ui.make_persistent_id(id);
@@ -304,7 +304,7 @@ pub fn caption(ui: &mut Ui, p: Palette, text: &str) {
     ui.add_space(5.0);
 }
 
-/// App-Symbol: pinke Taste auf Schwarz.
+/// App icon: pink key on black.
 pub fn icon() -> IconData {
     let n = 64usize;
     let inside = |x: f32, y: f32, half: f32, r: f32| {

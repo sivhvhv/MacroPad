@@ -1,4 +1,4 @@
-//! Tastencodes, Tastennamen und Umwandlung von Text in Tastendrücke.
+//! Key codes, key names and conversion of text into key presses.
 use std::sync::OnceLock;
 use unicode_normalization::UnicodeNormalization;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayout, MapVirtualKeyExW, ToUnicodeEx, VkKeyScanExW, HKL};
@@ -9,8 +9,8 @@ pub const ALT: u32 = 4;
 pub const WIN: u32 = 8;
 pub const ALTGR: u32 = 64;
 
-/// Scancode der Zeichentasten -> HID-Code. Beides bezeichnet die Position auf
-/// der Tastatur und ist deshalb unabhängig von der Sprache.
+/// Scan code of the character keys -> HID code. Both describe the position on
+/// the keyboard and are therefore independent of the language.
 const SCAN_ROWS: [(u32, &[u32]); 5] = [
     (0x02, &[0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x2D, 0x2E]),
     (0x10, &[0x14, 0x1A, 0x08, 0x15, 0x17, 0x1C, 0x18, 0x0C, 0x12, 0x13, 0x2F, 0x30]),
@@ -23,7 +23,7 @@ fn scan_to_hid() -> impl Iterator<Item = (u32, u32)> {
     SCAN_ROWS.iter().flat_map(|(s, codes)| codes.iter().enumerate().map(move |(i, c)| (s + i as u32, *c))).chain([(0x39, 0x2C)])
 }
 
-/// Benannte Tasten: HID-Code, virtueller Tastencode von Windows, Name.
+/// Named keys: HID code, Windows virtual key code, name.
 fn named() -> &'static [(u32, u32, String)] {
     static NAMED: OnceLock<Vec<(u32, u32, String)>> = OnceLock::new();
     NAMED.get_or_init(|| {
@@ -31,14 +31,14 @@ fn named() -> &'static [(u32, u32, String)] {
         for i in 0..12 { v.push((0x3A + i, 0x70 + i, format!("F{}", i + 1))); }
         for i in 0..12 { v.push((0x68 + i, 0x7C + i, format!("F{}", i + 13))); }
         for (h, k, n) in [
-            (0x2C, 0x20, "Leertaste"), (0x28, 0x0D, "Enter"), (0x29, 0x1B, "Esc"), (0x2A, 0x08, "Rücktaste"), (0x2B, 0x09, "Tab"),
-            (0x4C, 0x2E, "Entf"), (0x49, 0x2D, "Einfg"), (0x4A, 0x24, "Pos1"), (0x4D, 0x23, "Ende"), (0x4B, 0x21, "Bild ↑"), (0x4E, 0x22, "Bild ↓"),
-            (0x50, 0x25, "←"), (0x4F, 0x27, "→"), (0x52, 0x26, "↑"), (0x51, 0x28, "↓"), (0x46, 0x2C, "Druck"), (0x47, 0x91, "Rollen"),
-            (0x48, 0x13, "Pause"), (0x39, 0x14, "Feststelltaste"), (0x65, 0x5D, "Menütaste"), (0x53, 0x90, "Num"),
+            (0x2C, 0x20, "Space"), (0x28, 0x0D, "Enter"), (0x29, 0x1B, "Esc"), (0x2A, 0x08, "Backspace"), (0x2B, 0x09, "Tab"),
+            (0x4C, 0x2E, "Delete"), (0x49, 0x2D, "Insert"), (0x4A, 0x24, "Home"), (0x4D, 0x23, "End"), (0x4B, 0x21, "Page Up"), (0x4E, 0x22, "Page Down"),
+            (0x50, 0x25, "←"), (0x4F, 0x27, "→"), (0x52, 0x26, "↑"), (0x51, 0x28, "↓"), (0x46, 0x2C, "Print Screen"), (0x47, 0x91, "Scroll Lock"),
+            (0x48, 0x13, "Pause"), (0x39, 0x14, "Caps Lock"), (0x65, 0x5D, "Menu"), (0x53, 0x90, "Num Lock"),
         ] { v.push((h, k, n.into())); }
         for i in 1..=9 { v.push((0x58 + i, 0x60 + i, format!("Num {i}"))); }
         for (h, k, n) in [
-            (0x62, 0x60, "Num 0"), (0x63, 0x6E, "Num ,"), (0x54, 0x6F, "Num /"), (0x55, 0x6A, "Num *"),
+            (0x62, 0x60, "Num 0"), (0x63, 0x6E, "Num ."), (0x54, 0x6F, "Num /"), (0x55, 0x6A, "Num *"),
             (0x56, 0x6D, "Num -"), (0x57, 0x6B, "Num +"), (0x58, 0, "Num Enter"),
         ] { v.push((h, k, n.into())); }
         v
@@ -52,15 +52,15 @@ fn char_name(scan: u32) -> Option<String> {
     char::from_u32(ch).filter(|c| *c > ' ').map(|c| if c == 'ß' { "ß".into() } else { c.to_uppercase().collect() })
 }
 
-/// Alle wählbaren Tasten in der Reihenfolge der Auswahlliste.
+/// All selectable keys in the order of the dropdown.
 pub fn all() -> Vec<(u32, String)> {
     let mut chars: Vec<(u32, String)> = scan_to_hid().filter(|(_, h)| *h != 0x2C).filter_map(|(s, h)| Some((h, char_name(s)?))).collect();
     chars.sort_by_key(|(_, n)| {
         let c = n.chars().next().unwrap();
         let class = if c.is_alphabetic() { 0 } else if c.is_ascii_digit() { 1 } else { 2 };
-        (class, n.nfd().collect::<String>()) // Ä direkt hinter A
+        (class, n.nfd().collect::<String>()) // Ä right after A
     });
-    let mut list = vec![(0, "(keine)".to_string())];
+    let mut list = vec![(0, "(none)".to_string())];
     list.extend(chars);
     list.extend(named().iter().map(|(h, _, n)| (*h, n.clone())));
     list
@@ -68,11 +68,11 @@ pub fn all() -> Vec<(u32, String)> {
 
 pub fn name(code: u32) -> String {
     if let Some((_, _, n)) = named().iter().find(|k| k.0 == code) { return n.clone(); }
-    scan_to_hid().find(|p| p.1 == code).and_then(|p| char_name(p.0)).unwrap_or_else(|| format!("Taste {code}"))
+    scan_to_hid().find(|p| p.1 == code).and_then(|p| char_name(p.0)).unwrap_or_else(|| format!("Key {code}"))
 }
 
 pub fn combo_name(mods: u32, code: u32) -> String {
-    let mut parts: Vec<String> = [(0x11, "Strg"), (0x22, "Umschalt"), (ALT, "Alt"), (ALTGR, "AltGr"), (0x88, "Win")]
+    let mut parts: Vec<String> = [(0x11, "Ctrl"), (0x22, "Shift"), (ALT, "Alt"), (ALTGR, "AltGr"), (0x88, "Win")]
         .iter().filter(|(bits, _)| mods & bits != 0).map(|(_, n)| n.to_string()).collect();
     if code != 0 { parts.push(name(code)); }
     if parts.is_empty() { "–".into() } else { parts.join(" + ") }
@@ -87,7 +87,7 @@ pub fn from_virtual_key(vk: u32) -> u32 {
     scan_to_hid().find(|p| p.0 == scan).map_or(0, |p| p.1)
 }
 
-/// Liefert Modifier, HID-Code und ob es eine tote Taste ist.
+/// Returns modifiers, HID code and whether it is a dead key.
 fn lookup(ch: char) -> Option<(u32, u32, bool)> {
     let r = unsafe { VkKeyScanExW(u16::try_from(ch as u32).ok()?, layout()) };
     if r == -1 { return None; }
@@ -99,18 +99,18 @@ fn lookup(ch: char) -> Option<(u32, u32, bool)> {
     if shift & 1 != 0 { mods |= SHIFT; state[0x10] = 0x80; }
     if shift & 6 == 6 { mods |= ALTGR; state[0x11] = 0x80; state[0x12] = 0x80; } else if shift & 6 != 0 { return None; }
     let mut buf = [0u16; 8];
-    // Flag 4: Zustand der echten Tastatur nicht verändern.
+    // Flag 4: do not change the state of the real keyboard.
     let dead = unsafe { ToUnicodeEx(vk, scan, state.as_ptr(), buf.as_mut_ptr(), 8, 4, layout()) } < 0;
     Some((mods, code, dead))
 }
 
-/// Wandelt Text in Tastendrücke für das aktuelle Windows-Layout um: je
-/// Tastendruck Modifier-Byte und HID-Code. Dazu alles, was nicht tippbar ist.
+/// Converts text into key presses for the current Windows layout: a modifier
+/// byte and HID code per key press. Also returns everything that cannot be typed.
 pub fn compile(text: &str) -> (Vec<u8>, Vec<String>) {
     let (mut out, mut bad): (Vec<u8>, Vec<String>) = (vec![], vec![]);
     let mut miss = |s: String| if !bad.contains(&s) { bad.push(s) };
     for ch in text.replace("\r\n", "\n").replace('\r', "\n").nfc() {
-        if ch as u32 > 0xFFFF { miss("Emojis".into()); continue; }
+        if ch as u32 > 0xFFFF { miss("emojis".into()); continue; }
         if ch == '\n' { out.extend([0, 0x28]); continue; }
         if ch == '\t' { out.extend([0, 0x2B]); continue; }
         if let Some((m, c, dead)) = lookup(ch) {
@@ -118,7 +118,7 @@ pub fn compile(text: &str) -> (Vec<u8>, Vec<String>) {
             if dead { out.extend([0, 0x2C]); }
             continue;
         }
-        // z. B. "ê" = tote Taste "^", danach "e"
+        // e.g. "ê" = dead key "^", then "e"
         let d: Vec<char> = std::iter::once(ch).nfd().collect();
         let accent = if d.len() == 2 { "\u{302}\u{301}\u{300}\u{308}\u{303}".chars().position(|a| a == d[1]) } else { None };
         let dead = accent.and_then(|i| lookup("^´`¨~".chars().nth(i).unwrap())).filter(|k| k.2);
@@ -131,12 +131,12 @@ pub fn compile(text: &str) -> (Vec<u8>, Vec<String>) {
 }
 
 pub const MEDIA: [(u32, &str); 8] = [
-    (0xCD, "Play / Pause"), (0xB5, "Nächster Titel"), (0xB6, "Vorheriger Titel"), (0xB7, "Stopp"),
-    (0xE2, "Ton aus/an"), (0xE9, "Lauter"), (0xEA, "Leiser"), (0x192, "Taschenrechner"),
+    (0xCD, "Play / Pause"), (0xB5, "Next track"), (0xB6, "Previous track"), (0xB7, "Stop"),
+    (0xE2, "Mute"), (0xE9, "Volume up"), (0xEA, "Volume down"), (0x192, "Calculator"),
 ];
 
 pub fn media_name(code: u32) -> String {
-    MEDIA.iter().find(|m| m.0 == code).map_or_else(|| format!("Medientaste {code}"), |m| m.1.into())
+    MEDIA.iter().find(|m| m.0 == code).map_or_else(|| format!("Media key {code}"), |m| m.1.into())
 }
 
 pub fn hex(data: &[u8]) -> String { data.iter().map(|b| format!("{b:02x}")).collect() }

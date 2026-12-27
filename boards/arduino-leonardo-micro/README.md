@@ -1,12 +1,12 @@
-# Arduino Leonardo, Micro und Pro Micro
+# Arduino Leonardo, Micro and Pro Micro
 
-Diese Boards sind selbst eine USB-Tastatur. Nach dem Speichern läuft das Pad auch ohne App.
+These boards are USB keyboards themselves. Once saved, the pad also works without the app.
 
-1. [`MacroPad/MacroPad.ino`](MacroPad/MacroPad.ino) in der [Arduino IDE](https://www.arduino.cc/en/software) öffnen.
-2. Unter **Werkzeuge** das Board **Arduino Leonardo** oder **Arduino Micro** (auch für Pro Micro) und den Port wählen, dann **Hochladen**.
-3. Den seriellen Monitor schließen und das Board kurz ab- und wieder anstecken.
-4. `MacroPad.exe` starten und auf **Hardware erkennen…** klicken.
+1. Open [`MacroPad/MacroPad.ino`](MacroPad/MacroPad.ino) in the [Arduino IDE](https://www.arduino.cc/en/software).
+2. Under **Tools**, select the board **Arduino Leonardo** or **Arduino Micro** (also for the Pro Micro) and the port, then click **Upload**.
+3. Close the serial monitor, unplug the board and plug it back in.
+4. Start `MacroPad.exe` and click **Detect hardware…**.
 
-Zusätzliche Bibliotheken sind nicht nötig. Displays werden nicht unterstützt.
+No additional libraries are needed. Displays are not supported.
 
-Verdrahtung: [Beispiel mit 8 Tasten und 1 Encoder](../../examples/arduino-pro-micro)
+Wiring: [example with 8 keys and 1 encoder](../../examples/arduino-pro-micro)

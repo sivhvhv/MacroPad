@@ -1,4 +1,4 @@
-//! Lesen und Schreiben des Laufwerks CIRCUITPY (config.json, Bilder, Firmware).
+//! Reading and writing the CIRCUITPY drive (config.json, images, firmware).
 use crate::keys;
 use crate::model::*;
 use crate::picture::{self, Format};
@@ -16,7 +16,7 @@ pub const SKETCH: &[u8] = include_bytes!("../../firmware/arduino/MacroPad/MacroP
 
 pub struct DeviceFile { pub path: String, pub data: Vec<u8> }
 
-// ------------------------------------------------------------- JSON lesen
+// ---------------------------------------------------------- Reading JSON
 
 pub fn int(v: &Value, key: &str, fallback: i64) -> i64 {
     match &v[key] {
@@ -33,22 +33,22 @@ fn scalar(v: &Value) -> Option<String> {
 pub fn items<'a>(v: &'a Value, key: &str) -> &'a [Value] { v[key].as_array().map_or(&[], |a| a) }
 pub fn strings(v: &Value, key: &str) -> Vec<String> { items(v, key).iter().filter_map(scalar).collect() }
 
-// ------------------------------------------------------------------ Laden
+// --------------------------------------------------------------- Loading
 
-fn blank() -> Vec<Profile> { vec![Profile::new("Profil 1")] }
+fn blank() -> Vec<Profile> { vec![Profile::new("Profile 1")] }
 
-/// Profile, Hardware und ob das Board schon eingerichtet ist.
+/// Profiles, hardware and whether the board is already set up.
 pub fn load(root: &Path) -> io::Result<(Vec<Profile>, Hardware, bool)> {
     for name in ["config.json", "config.bak"] {
         let path = root.join(name);
         if !path.is_file() { continue; }
-        // Lesefehler heißt: Laufwerk weg. Das darf nicht als leer gelten.
+        // A read error means the drive is gone. That must not count as empty.
         if let Some((list, hw)) = parse(root, &fs::read(path)?)? { if !list.is_empty() { return Ok((list, hw, true)); } }
     }
     let (alpha, obs) = (root.join("alpha.bmp"), root.join("obs.bmp"));
     if !alpha.is_file() || !obs.is_file() { return Ok((blank(), Hardware::default(), false)); }
 
-    // Pad mit der allerersten Firmware: feste Belegung und zwei Bilder.
+    // Pad with the very first firmware: fixed keys and two images.
     let hw = Hardware::pico_pad();
     let make = |name: &str, codes: [u32; 5], image: &Path| -> io::Result<Profile> {
         let mut p = Profile::new(name);
@@ -60,37 +60,37 @@ pub fn load(root: &Path) -> io::Result<(Vec<Profile>, Hardware, bool)> {
     Ok((list, hw, false))
 }
 
-/// Einstellungen für Boards ohne Laufwerk liegen auf dem PC.
+/// Settings for boards without a drive are stored on the PC.
 pub fn load_local(file: &Path) -> io::Result<Vec<Profile>> {
     if !file.is_file() { return Ok(blank()); }
     let found = parse(file.parent().unwrap_or(file), &fs::read(file)?)?;
     Ok(found.map(|f| f.0).filter(|l| !l.is_empty()).unwrap_or_else(blank))
 }
 
-/// upside_down: Bilder für die alte Firmware sind um 180° gedreht gespeichert.
+/// upside_down: images for the old firmware are stored rotated by 180°.
 fn load_image(p: &mut Profile, path: &Path, f: Format, upside_down: bool) -> io::Result<()> {
     if !path.is_file() { return Ok(()); }
     let data = fs::read(path)?;
-    let Some(img) = picture::decode(&data) else { return Ok(()) }; // defektes Bild
+    let Some(img) = picture::decode(&data) else { return Ok(()) }; // broken image
     p.source = Some(Arc::new(if upside_down { img.rotated().rotated() } else { img }));
     if !upside_down && picture::is_device_format(f, &data) { p.set_bmp(Some(data)); } else { picture::render(f, p); }
     Ok(())
 }
 
-/// None: Die Datei ist keine gültige Konfiguration.
+/// None: the file is not a valid configuration.
 fn parse(root: &Path, data: &[u8]) -> io::Result<Option<(Vec<Profile>, Hardware)>> {
     let data = data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(data);
     let Ok(top) = serde_json::from_slice::<Value>(data) else { return Ok(None) };
     if !top["profiles"].is_array() { return Ok(None); }
     let hw = if top["hardware"].is_object() { parse_hardware(&top["hardware"]) } else {
-        let mut hw = Hardware::pico_pad(); // Konfiguration der Firmware 1
+        let mut hw = Hardware::pico_pad(); // configuration of firmware 1
         if let Some(d) = &mut hw.display { d.flip = int(&top, "rotation", 270) == 90; }
         hw
     };
     let f = hw.display.as_ref().map_or(Format::default(), |d| d.format());
     let mut list = vec![];
     for jp in items(&top, "profiles") {
-        let mut p = Profile::new(&text(jp, "name", "Profil"));
+        let mut p = Profile::new(&text(jp, "name", "Profile"));
         let img = text(jp, "image", "");
         if !img.is_empty() { load_image(&mut p, &root.join(img.trim_start_matches('/')), f, false)?; }
         p.actions = items(jp, "keys").iter().map(parse_action).collect();
@@ -134,7 +134,7 @@ fn parse_hardware(j: &Value) -> Hardware {
     Hardware { keys: strings(j, "keys"), switch: int(j, "switch", -1) as i32, encoders, display }
 }
 
-// -------------------------------------------------------------- Speichern
+// ---------------------------------------------------------------- Saving
 
 fn action_json(a: &KeyAction) -> Value {
     let steps: Vec<Value> = a.steps.iter().filter(|s| a.mode != Mode::None && !s.is_empty()).map(|s| match s.kind {
@@ -160,7 +160,7 @@ fn hardware_json(hw: &Hardware) -> Value {
     json!({ "keys": hw.keys, "switch": hw.switch, "encoders": encoders, "display": display })
 }
 
-/// Alles, was auf das Laufwerk gehört, in der Reihenfolge des Schreibens.
+/// Everything that belongs on the drive, in the order it is written.
 pub fn build(profiles: &mut [Profile], hw: &Hardware) -> Vec<DeviceFile> {
     let mut files = firmware_files();
     let mut list = vec![];
@@ -193,7 +193,7 @@ pub fn save_local(file: &Path, config: &[u8]) -> io::Result<()> {
 fn write(path: &Path, data: &[u8]) -> io::Result<()> {
     let mut f = fs::File::create(path)?;
     f.write_all(data)?;
-    f.sync_all() // wirklich auf das Board, nicht nur in den Cache
+    f.sync_all() // really onto the board, not just into the cache
 }
 
 pub fn missing_libraries(root: &Path, hw: &Hardware) -> Vec<&'static str> {
@@ -210,14 +210,14 @@ pub fn missing_libraries(root: &Path, hw: &Hardware) -> Vec<&'static str> {
 pub fn save(root: &Path, files: &[DeviceFile], hw: &Hardware) -> Result<(), String> {
     let missing = missing_libraries(root, hw);
     if !missing.is_empty() {
-        return Err(format!("Auf dem Board fehlen Bibliotheken im Ordner „lib“:\n{}\n\nDu findest sie im „Bundle“ auf circuitpython.org/libraries.", missing.join("\n")));
+        return Err(format!("The board is missing libraries in the “lib” folder:\n{}\n\nYou can find them in the “Bundle” on circuitpython.org/libraries.", missing.join("\n")));
     }
     install(root, files).map_err(|e| e.to_string())
 }
 
 pub fn install_firmware(root: &Path) -> Result<(), String> {
     if !missing_libraries(root, &Hardware::default()).is_empty() {
-        return Err("Auf dem Board fehlt die Bibliothek „lib/adafruit_hid“. Du findest sie im „Bundle“ auf circuitpython.org/libraries.".into());
+        return Err("The board is missing the library “lib/adafruit_hid”. You can find it in the “Bundle” on circuitpython.org/libraries.".into());
     }
     install(root, &firmware_files()).map_err(|e| e.to_string())
 }
@@ -234,14 +234,16 @@ fn install(root: &Path, files: &[DeviceFile]) -> io::Result<()> {
     fs::create_dir_all(&dir)?;
     let todo: Vec<&DeviceFile> = files.iter().filter(|f| fs::read(root.join(&f.path)).map_or(true, |d| d != f.data)).collect();
     if todo.iter().map(|f| f.data.len() as u64).sum::<u64>() + 20000 > free_space(root) {
-        return Err(io::Error::other("Auf dem Board ist zu wenig Speicher frei. Entferne ein Profil oder nicht benötigte Dateien."));
+        return Err(io::Error::other("Not enough free space on the board. Remove a profile or files you do not need."));
     }
 
-    // Fremde code.py einmalig sichern, bevor die Firmware sie ersetzt.
-    let (code, old) = (root.join("code.py"), root.join("code_alt.py"));
+    // Back up someone else's code.py once before the firmware replaces it.
+    let (code, old) = (root.join("code.py"), root.join("code_old.py"));
     if code.is_file() && !old.is_file() {
         let data = fs::read(&code)?;
-        if !data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&data).starts_with(b"# MacroPad-Firmware") { write(&old, &data)?; }
+        let start = data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&data);
+        // The German header comes from firmware written by earlier versions.
+        if ![&b"# MacroPad firmware"[..], b"# MacroPad-Firmware"].iter().any(|h| start.starts_with(h)) { write(&old, &data)?; }
     }
     for f in todo {
         if f.path == "config.json" && config.is_file() { write(&bak, &fs::read(&config)?)?; }
@@ -249,7 +251,7 @@ fn install(root: &Path, files: &[DeviceFile]) -> io::Result<()> {
     }
 
     if files.iter().all(|f| f.path != "config.json") { return Ok(()); }
-    // Nur eigene Bilder aufräumen, die weder config.json noch config.bak braucht.
+    // Only clean up our own images that neither config.json nor config.bak needs.
     let backup = if bak.is_file() { String::from_utf8_lossy(&fs::read(&bak)?).into_owned() } else { String::new() };
     for entry in fs::read_dir(&dir)? {
         let name = entry?.file_name().to_string_lossy().into_owned();

@@ -1,5 +1,5 @@
-# Hardware-Test für die MacroPad-App: findet I2C-Geräte und meldet jede
-# Änderung an einem freien Pin. Alle Pins sind dabei nur Eingänge.
+# Hardware test for the MacroPad app: finds I2C devices and reports every
+# change on a free pin. All pins are inputs only while it runs.
 
 import time
 
@@ -9,14 +9,14 @@ import digitalio
 import microcontroller
 import supervisor
 
-# Pins mit fester Aufgabe auf dem Board.
+# Pins with a fixed job on the board.
 RESERVED = ("LED", "NEOPIXEL", "DOTSTAR", "VBUS", "VOLTAGE", "SMPS", "BATTERY", "USB",
             "FLASH", "PSRAM", "TFT", "LCD", "DISPLAY", "EPD", "POWER", "CYW", "WL_")
-TIMEOUT = 10  # Sekunden ohne Nachricht der App, dann beendet sich der Test
+TIMEOUT = 10  # seconds without a message from the app until the test ends
 
 
 def usable_pins():
-    """Liefert [(Name, Pin)] ohne doppelte Namen und ohne reservierte Pins."""
+    """Return [(name, pin)] without duplicate names and reserved pins."""
     groups = []
     for name in dir(board):
         pin = getattr(board, name)
@@ -32,7 +32,7 @@ def usable_pins():
     for pin, names in groups:
         if any(word in name.upper() for name in names for word in RESERVED):
             continue
-        # "GP26" ist verständlicher als "A0" oder "GP26_A0".
+        # "GP26" is easier to understand than "A0" or "GP26_A0".
         plain = [n for n in names if n.lstrip("GPIOD").isdigit()]
         result.append(((plain or names)[0], pin))
     result.sort(key=lambda item: (len(item[0]), item[0]))
@@ -40,7 +40,7 @@ def usable_pins():
 
 
 def pulled_up(pin):
-    """I2C-Leitungen haben Widerstände nach Plus und bleiben trotz Pull-down an."""
+    """I2C lines have pull-up resistors and stay high despite the pull-down."""
     try:
         with digitalio.DigitalInOut(pin) as io:
             io.switch_to_input(digitalio.Pull.DOWN)
@@ -65,7 +65,7 @@ def find_i2c(pins):
                     i2c.unlock()
             except (ValueError, RuntimeError, OSError):
                 continue
-            # Vertauschte Leitungen liefern nichts oder scheinbar alles.
+            # Swapped lines return nothing or seemingly everything.
             if addresses and len(addresses) < 20:
                 found.append({"sda": sda_name, "scl": scl_name, "addresses": addresses})
     return found
@@ -81,7 +81,7 @@ def run(send, read_command):
             io.switch_to_input(digitalio.Pull.UP)
             inputs.append([name, io, True])
         except (ValueError, RuntimeError):
-            pass  # vom System belegt
+            pass  # used by the system
     time.sleep(0.005)
     for item in inputs:
         item[2] = item[1].value

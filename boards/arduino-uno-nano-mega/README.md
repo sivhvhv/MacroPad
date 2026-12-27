@@ -1,12 +1,12 @@
-# Arduino Uno, Nano und Mega
+# Arduino Uno, Nano and Mega
 
-Diese Boards können keine USB-Tastatur sein. Sie melden die Tasten an die App, und die App führt die Makros aus. Sie muss dafür laufen, darf aber minimiert sein.
+These boards cannot be a USB keyboard. They report key presses to the app, and the app runs the macros. It has to stay open, but can be minimized.
 
-1. [`MacroPad/MacroPad.ino`](MacroPad/MacroPad.ino) in der [Arduino IDE](https://www.arduino.cc/en/software) öffnen.
-2. Unter **Werkzeuge** dein Board und den Port wählen, dann **Hochladen**.
-3. Den seriellen Monitor schließen und das Board kurz ab- und wieder anstecken.
-4. `MacroPad.exe` starten und auf **Hardware erkennen…** klicken.
+1. Open [`MacroPad/MacroPad.ino`](MacroPad/MacroPad.ino) in the [Arduino IDE](https://www.arduino.cc/en/software).
+2. Under **Tools**, select your board and the port, then click **Upload**.
+3. Close the serial monitor, unplug the board and plug it back in.
+4. Start `MacroPad.exe` and click **Detect hardware…**.
 
-Zusätzliche Bibliotheken sind nicht nötig. Displays werden nicht unterstützt.
+No additional libraries are needed. Displays are not supported.
 
-Jede Taste verbindet einen freien Pin mit GND, siehe [Hardware anschließen](../../docs/hardware.md).
+Each key connects a free pin to GND, see [Connecting the hardware](../../docs/hardware.md).

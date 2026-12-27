@@ -1,9 +1,9 @@
-# Raspberry Pi Pico: 6 Tasten und Farbdisplay
+# Raspberry Pi Pico: 6 keys and a color display
 
-| Teil | Pin |
+| Part | Pin |
 | --- | --- |
-| Tasten 1 bis 5 | GP2, GP3, GP4, GP5, GP6 |
-| Taste 6 (Profil wechseln) | GP7 |
+| Keys 1 to 5 | GP2, GP3, GP4, GP5, GP6 |
+| Key 6 (switch profile) | GP7 |
 | Display SCL / SCK | GP18 |
 | Display SDA / MOSI | GP19 |
 | Display CS | GP17 |
@@ -12,6 +12,6 @@
 | Display BL | GP21 |
 | Display VCC / GND | 3V3 / GND |
 
-Der zweite Anschluss jeder Taste geht an GND. Display: ST7789, 240×135, 1,14 Zoll.
+The second contact of each key goes to GND. Display: ST7789, 240×135, 1.14 inch.
 
-`config.json` auf das Laufwerk `CIRCUITPY` kopieren und die App starten, oder alles mit **Hardware erkennen…** selbst einrichten. Beim ersten **Speichern** überträgt die App auch die Firmware.
+Copy `config.json` to the `CIRCUITPY` drive and start the app, or set everything up yourself with **Detect hardware…**. The first **Save** also transfers the firmware.

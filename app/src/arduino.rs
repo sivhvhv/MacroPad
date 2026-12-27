@@ -1,5 +1,5 @@
-//! Arduino und ESP32 ohne eigenes Laufwerk: Übertragen der Einstellungen und
-//! Ausführen der Makros auf dem PC, wenn das Board selbst keine Tastatur sein kann.
+//! Arduino and ESP32 without their own drive: transferring the settings, and
+//! running the macros on the PC when the board itself cannot be a keyboard.
 use crate::boards::SerialLink;
 use crate::device::{int, strings};
 use crate::keys;
@@ -27,8 +27,8 @@ pub fn hardware_command(hw: &Hardware) -> String {
     parts.join(" ")
 }
 
-/// Makros im Format des Sketches: Profile, Aktionen je Profil, dann je Aktion
-/// Art, Länge (2 Bytes) und Daten.
+/// Macros in the sketch's format: profiles, actions per profile, then for each
+/// action its type, length (2 bytes) and data.
 pub fn blob(profiles: &[Profile], hw: &Hardware) -> Vec<u8> {
     let mut b = vec![profiles.len() as u8, hw.slots() as u8];
     for a in profiles.iter().flat_map(|p| p.slots(hw)) {
@@ -56,30 +56,30 @@ fn add_step(b: &mut Vec<u8>, s: &Step) {
     }
 }
 
-/// macros: Ergebnis von `blob`, leer bei Boards, für die der PC tippt.
+/// macros: result of `blob`, empty for boards the PC types for.
 pub fn save(link: &SerialLink, macros: &[u8], space: usize, hw: &Hardware) -> Result<(), String> {
     if hw.keys.len() > MAX_KEYS || hw.encoders.len() > MAX_ENCODERS {
-        return Err(format!("Ein Arduino-Board kann höchstens {MAX_KEYS} Tasten und {MAX_ENCODERS} Encoder verwalten."));
+        return Err(format!("An Arduino board can handle at most {MAX_KEYS} keys and {MAX_ENCODERS} encoders."));
     }
     if macros.len() > space {
-        return Err(format!("Die Makros brauchen {} Bytes, auf dem Board ist Platz für {space}. Kürze Texte oder entferne ein Profil.", macros.len()));
+        return Err(format!("The macros need {} bytes, but the board has room for {space}. Shorten texts or remove a profile.", macros.len()));
     }
-    link.ask(&hardware_command(hw), "ok", 3000).ok_or("Das Board hat die Hardware-Einstellungen nicht bestätigt.")?;
+    link.ask(&hardware_command(hw), "ok", 3000).ok_or("The board did not confirm the hardware settings.")?;
     for (i, part) in macros.chunks(32).enumerate() {
-        link.ask(&format!("W {} {}", i * 32, keys::hex(part)), "ok", 3000).ok_or("Die Übertragung der Makros wurde unterbrochen. Bitte nochmal speichern.")?;
+        link.ask(&format!("W {} {}", i * 32, keys::hex(part)), "ok", 3000).ok_or("The macro transfer was interrupted. Please save again.")?;
     }
     Ok(())
 }
 
 enum Job { Down(usize, KeyAction), Up(usize), Tap(KeyAction), ReleaseAll }
 
-/// Führt Aktionen auf dem PC aus, für Boards ohne USB-Tastatur.
+/// Runs actions on the PC, for boards without a USB keyboard.
 pub struct HostPlayer(Sender<Job>);
 
 impl HostPlayer {
     pub fn new() -> Self {
         let (queue, jobs) = channel();
-        // Eigener Thread, damit Pausen in Makros die App nicht anhalten.
+        // Separate thread, so that pauses in macros do not block the app.
         std::thread::spawn(move || {
             let mut held: HashMap<usize, Step> = HashMap::new();
             for job in jobs {

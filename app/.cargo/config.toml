@@ -1,4 +1,4 @@
-# Statt des mitgelieferten GNU-Linkers den ebenfalls mitgelieferten lld benutzen.
+# Use the bundled lld instead of the bundled GNU linker, which produces crashing programs here.
 [target.x86_64-pc-windows-gnu]
 linker = "rust-lld"
 rustflags = ["-C", "linker-flavor=ld.lld"]

@@ -1,4 +1,4 @@
-// Im fertigen Programm kein Konsolenfenster öffnen.
+// No console window in the release build.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod app;
 mod arduino;
@@ -20,9 +20,9 @@ mod wizard;
 use eframe::egui;
 
 fn main() -> eframe::Result {
-    // Leere Kartenleser sollen keine Windows-Meldung auslösen.
+    // Empty card readers must not trigger a Windows message.
     unsafe { windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode(windows_sys::Win32::System::Diagnostics::Debug::SEM_FAILCRITICALERRORS) };
-    // Ohne Konsole wäre ein Fehler sonst unsichtbar.
+    // Without a console, an error would be invisible.
     std::panic::set_hook(Box::new(|e| error(&e.to_string())));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_title("MacroPad").with_inner_size([1204.0, 801.0]).with_min_inner_size([1184.0, 600.0])
@@ -42,5 +42,5 @@ fn main() -> eframe::Result {
 }
 
 fn error(text: &str) {
-    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("MacroPad").set_description(format!("Unerwarteter Fehler:\n\n{text}")).show();
+    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("MacroPad").set_description(format!("Unexpected error:\n\n{text}")).show();
 }

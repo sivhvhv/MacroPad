@@ -51,10 +51,10 @@
                                            }
                                        ]
                                    ],
-                         "name":  "Schnitt",
+                         "name":  "Editing",
                          "keys":  [
                                       {
-                                          "label":  "Kopieren",
+                                          "label":  "Copy",
                                           "steps":  [
                                                         {
                                                             "codes":  [
@@ -67,7 +67,7 @@
                                           "mode":  "keys"
                                       },
                                       {
-                                          "label":  "Einfügen",
+                                          "label":  "Paste",
                                           "steps":  [
                                                         {
                                                             "codes":  [
@@ -80,7 +80,7 @@
                                           "mode":  "keys"
                                       },
                                       {
-                                          "label":  "Rückgängig",
+                                          "label":  "Undo",
                                           "steps":  [
                                                         {
                                                             "codes":  [
@@ -93,7 +93,7 @@
                                           "mode":  "keys"
                                       },
                                       {
-                                          "label":  "Speichern",
+                                          "label":  "Save",
                                           "steps":  [
                                                         {
                                                             "codes":  [
@@ -203,7 +203,7 @@
                                            }
                                        ]
                                    ],
-                         "name":  "Musik",
+                         "name":  "Music",
                          "keys":  [
                                       {
                                           "label":  "",

@@ -2,86 +2,86 @@
 
 # MacroPad
 
-Eine Windows-App und Firmware für selbst gebaute Makro-Tastaturen mit Raspberry Pi Pico, ESP32 oder Arduino. Du steckst das Board an, die App erkennt es, und du stellst Tasten, Encoder und Bilder per Klick ein.
+A Windows app and firmware for DIY macro keyboards built with a Raspberry Pi Pico, ESP32 or Arduino. Plug in the board, the app recognizes it, and you set up keys, encoders and images with a few clicks.
 
-![MacroPad-App im Dark Mode](docs/images/app-dunkel.png)
+![MacroPad app in Dark Mode](docs/images/app-dark.png)
 
-## Funktionen
+## Features
 
-- **Board-Erkennung:** Die App erkennt das Board über USB und zeigt nur die Teile an, die es hat.
-- **Hardware-Assistent:** Jede Taste einmal drücken, jeden Encoder drehen, fertig. OLEDs am I2C-Bus und eingebaute Displays werden automatisch gefunden.
-- **Aktionen:** Tastenkombinationen, Text, Medientasten und Makros mit mehreren Schritten und Pausen, je Taste und je Drehrichtung.
-- **Bilder:** Fotos hineinziehen, zuschneiden und zoomen. Die App wandelt sie in Größe und Farben des Displays um.
-- **Profile:** Beliebig viele, umschaltbar mit einer Taste oder einem Encoder.
-- **Rückgängig:** Der Pfeil oben oder Strg+Z nimmt die letzte Änderung zurück. **Zurücksetzen** stellt eine Taste wieder so ein, wie sie zuletzt gespeichert wurde.
-- **Dark Mode:** Die Auswahl bleibt gespeichert.
+- **Board detection:** The app recognizes the board over USB and only shows the parts it has.
+- **Hardware wizard:** Press every key once, turn every encoder, done. OLEDs on the I2C bus and built-in displays are found automatically.
+- **Actions:** Key combinations, text, media keys and macros with several steps and pauses, for each key and each encoder direction.
+- **Images:** Drop in photos, crop and zoom them. The app converts them to the size and colors of the display.
+- **Profiles:** As many as you like, switched with a key or an encoder.
+- **Undo:** The arrow at the top or Ctrl+Z takes back the last change. **Reset** sets a key back to how it was last saved.
+- **Dark Mode:** Your choice is remembered.
 
-## Unterstützte Boards
+## Supported boards
 
-| Board | Fertiges Paket | Firmware | Display | Ohne App nutzbar |
+| Board | Ready-made package | Firmware | Display | Works without the app |
 | --- | --- | --- | --- | --- |
-| Raspberry Pi Pico, Pico W, Pico 2 und andere RP2040/RP2350 | [raspberry-pi-pico](boards/raspberry-pi-pico) | CircuitPython | ja | ja |
-| ESP32-S2, ESP32-S3 | [esp32-s2-s3](boards/esp32-s2-s3) | CircuitPython | ja | ja |
-| Arduino Leonardo, Micro, Pro Micro (ATmega32U4) | [arduino-leonardo-micro](boards/arduino-leonardo-micro) | Arduino-Sketch | nein | ja |
-| Arduino Uno, Nano, Mega | [arduino-uno-nano-mega](boards/arduino-uno-nano-mega) | Arduino-Sketch | nein | nein |
-| ESP32 (klassisch, z. B. DevKit V1) | [esp32](boards/esp32) | Arduino-Sketch | nein | nein |
+| Raspberry Pi Pico, Pico W, Pico 2 and other RP2040/RP2350 | [raspberry-pi-pico](boards/raspberry-pi-pico) | CircuitPython | yes | yes |
+| ESP32-S2, ESP32-S3 | [esp32-s2-s3](boards/esp32-s2-s3) | CircuitPython | yes | yes |
+| Arduino Leonardo, Micro, Pro Micro (ATmega32U4) | [arduino-leonardo-micro](boards/arduino-leonardo-micro) | Arduino sketch | no | yes |
+| Arduino Uno, Nano, Mega | [arduino-uno-nano-mega](boards/arduino-uno-nano-mega) | Arduino sketch | no | no |
+| ESP32 (classic, e.g. DevKit V1) | [esp32](boards/esp32) | Arduino sketch | no | no |
 
-Uno, Nano, Mega und der klassische ESP32 können technisch keine USB-Tastatur sein. Sie melden die Tasten an die App, und die App führt die Makros auf dem PC aus. Dafür muss sie laufen.
+Uno, Nano, Mega and the classic ESP32 cannot act as a USB keyboard. They report key presses to the app, and the app runs the macros on the PC, so it has to stay open.
 
-### Teststand
+### What has been tested
 
-| Teil | Stand |
+| Part | Status |
 | --- | --- |
-| Raspberry Pi Pico mit ST7789 240×135 | Firmware, Paket, Verbindung und Pin-Suche auf echter Hardware geprüft |
-| Encoder | Logik auf dem Pico geprüft, noch nicht mit echtem Encoder |
-| ESP32-S3, OLED, andere Displaygrößen | noch nicht auf echter Hardware geprüft |
-| Arduino (Uno, Nano, Mega, Leonardo, Micro) und klassischer ESP32 | Sketch kompiliert fehlerfrei, noch nicht auf echter Hardware geprüft |
+| Raspberry Pi Pico with ST7789 240×135 | Firmware, package, connection and pin detection tested on real hardware |
+| Encoders | Logic tested on the Pico, not yet with a real encoder |
+| ESP32-S3, OLED, other display sizes | Not yet tested on real hardware |
+| Arduino (Uno, Nano, Mega, Leonardo, Micro) and classic ESP32 | Sketch compiles without errors, not yet tested on real hardware |
 
-## Loslegen
+## Getting started
 
-1. **Board vorbereiten:** Im Ordner [`boards/`](boards) dein Board öffnen und der kurzen Anleitung folgen. Dort liegen genau die Dateien, die es braucht.
-2. **App bauen**, siehe unten. Danach liegt `MacroPad.exe` im Hauptordner.
-3. **`MacroPad.exe` starten** und auf **Hardware erkennen…** klicken.
-4. Tasten belegen und auf **Speichern** klicken.
+1. **Prepare the board:** Open your board in the [`boards/`](boards) folder and follow the short guide. It contains exactly the files the board needs.
+2. **Build the app**, see below. `MacroPad.exe` is then in the main folder.
+3. **Start `MacroPad.exe`** and click **Detect hardware…**.
+4. Set up your keys and click **Save**.
 
-## App bauen
+## Building the app
 
-Braucht Windows 10 oder 11 und [Rust](https://rustup.rs). Einmalig:
+Requires Windows 10 or 11 and [Rust](https://rustup.rs). Once:
 
 ```powershell
 rustup toolchain install stable-x86_64-pc-windows-gnu --component llvm-tools
 rustup default stable-x86_64-pc-windows-gnu
 ```
 
-Bauen, und bei Bedarf testen (ohne angeschlossenes Board):
+Build, and test if you like (no board needed):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File app\build.ps1
 powershell -ExecutionPolicy Bypass -File app\build.ps1 test
 ```
 
-## Beispiele
+## Examples
 
-| Beispiel | Aufbau |
+| Example | Setup |
 | --- | --- |
-| [Raspberry Pi Pico](examples/raspberry-pi-pico) | 6 Tasten, Farbdisplay |
-| [ESP32-S3](examples/esp32-s3) | 9 Tasten, 2 Encoder, OLED |
-| [Arduino Pro Micro](examples/arduino-pro-micro) | 8 Tasten, 1 Encoder |
-| [ESP32 DevKit](examples/esp32-devkit) | 4 Tasten, 1 Encoder, über die App |
+| [Raspberry Pi Pico](examples/raspberry-pi-pico) | 6 keys, color display |
+| [ESP32-S3](examples/esp32-s3) | 9 keys, 2 encoders, OLED |
+| [Arduino Pro Micro](examples/arduino-pro-micro) | 8 keys, 1 encoder |
+| [ESP32 DevKit](examples/esp32-devkit) | 4 keys, 1 encoder, through the app |
 
-## Aufbau des Projekts
+## Project structure
 
 ```text
-app/                       Windows-App (Rust), Tests und Build-Skript
-boards/                    Fertige Pakete für jedes Board
-firmware/circuitpython/    Firmware für Pico und ESP32-S2/S3
-firmware/arduino/          Sketch für Arduino und klassischen ESP32
-examples/                  Verdrahtung und fertige Konfigurationen
-docs/                      Hardware und Protokoll
+app/                       Windows app (Rust), tests and build script
+boards/                    Ready-made packages for each board
+firmware/circuitpython/    Firmware for Pico and ESP32-S2/S3
+firmware/arduino/          Sketch for Arduino and classic ESP32
+examples/                  Wiring and ready-made configurations
+docs/                      Hardware and protocol
 ```
 
-Mehr dazu: [Hardware anschließen](docs/hardware.md) · [Protokoll und Dateiformat](docs/protokoll.md)
+More: [Connecting the hardware](docs/hardware.md) · [Protocol and file format](docs/protocol.md)
 
-## Lizenz
+## License
 
-[MIT](LICENSE). Die Pakete in `boards/` enthalten Bibliotheken von Adafruit, ebenfalls MIT: [LIZENZEN.txt](boards/LIZENZEN.txt).
+[MIT](LICENSE). The packages in `boards/` contain libraries by Adafruit, also MIT: [LICENSES.txt](boards/LICENSES.txt).

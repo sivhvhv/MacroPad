@@ -1,16 +1,16 @@
-# ESP32 DevKit V1: 4 Tasten und 1 Encoder
+# ESP32 DevKit V1: 4 keys and 1 encoder
 
-Der klassische ESP32 kann keine USB-Tastatur sein. Er meldet die Tasten an die App, und die App führt die Makros auf dem PC aus. Sie muss dafür laufen, darf aber minimiert sein. Arduino Uno, Nano und Mega funktionieren genauso, nur mit anderen Pins.
+The classic ESP32 cannot be a USB keyboard. It reports key presses to the app, and the app runs the macros on the PC. It has to stay open, but can be minimized. Arduino Uno, Nano and Mega work the same way, just with different pins.
 
-| Teil | Pin |
+| Part | Pin |
 | --- | --- |
-| Tasten 1 bis 4 | 18, 19, 21, 22 |
-| Encoder A und B | 25, 26 |
-| Encoder-Taster (wird Taste 5) | 27 |
+| Keys 1 to 4 | 18, 19, 21, 22 |
+| Encoder A and B | 25, 26 |
+| Encoder button (becomes key 5) | 27 |
 
-Der zweite Anschluss jeder Taste und der mittlere Pin des Encoders gehen an GND. Die Pins 34 bis 39 haben keine Pull-ups und sind nicht nutzbar.
+The second contact of each key and the middle pin of the encoder go to GND. Pins 34 to 39 have no pull-ups and cannot be used.
 
-1. [`MacroPad.ino`](../../firmware/arduino/MacroPad/MacroPad.ino) in der Arduino IDE öffnen, Board **ESP32 Dev Module** wählen und hochladen.
-2. App starten und auf **Hardware erkennen…** klicken.
-3. Tasten 1 bis 4 drücken, Encoder nach rechts drehen, dann den Encoder drücken.
-4. Aktionen einstellen und auf **Speichern** klicken.
+1. Install the [package for the classic ESP32](../../boards/esp32).
+2. Start the app and click **Detect hardware…**.
+3. Press keys 1 to 4, turn the encoder to the right, then press the encoder.
+4. Set up the actions and click **Save**.

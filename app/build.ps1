@@ -1,10 +1,10 @@
-# Baut die App. Voraussetzung: Rust von https://rustup.rs mit der Toolchain
-# stable-x86_64-pc-windows-gnu und einmalig: rustup component add llvm-tools
-# Aufruf: powershell -ExecutionPolicy Bypass -File build.ps1 [test|run|build ...]
+# Builds the app. Requires Rust from https://rustup.rs with the toolchain
+# stable-x86_64-pc-windows-gnu and, once: rustup component add llvm-tools
+# Usage: powershell -ExecutionPolicy Bypass -File build.ps1 [test|run|build ...]
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Cargo = @('build', '--release'))
 if (Test-Path "$env:USERPROFILE\.cargo\bin") { $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path" }
 
-# Zum Linken braucht Rust ein "dlltool". llvm-ar übernimmt das unter diesem Namen.
+# Rust needs a "dlltool" for linking. llvm-ar does that job under this name.
 $tools = "$PSScriptRoot\target\tools"
 if (-not (Test-Path "$tools\dlltool.exe")) {
     New-Item -ItemType Directory -Force $tools | Out-Null

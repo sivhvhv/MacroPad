@@ -1,4 +1,4 @@
-//! Profile, Tastenaktionen und angeschlossene Hardware.
+//! Profiles, key actions and connected hardware.
 use crate::keys;
 use crate::picture::{Format, Image};
 use std::collections::{BTreeMap, HashMap};
@@ -14,7 +14,7 @@ impl StepKind {
         match self { Self::Keys => "keys", Self::Text => "text", Self::Media => "media", Self::Delay => "delay" }
     }
     pub fn title(self) -> &'static str {
-        match self { Self::Keys => "Taste", Self::Text => "Text", Self::Media => "Medientaste", Self::Delay => "Pause" }
+        match self { Self::Keys => "Key", Self::Text => "Text", Self::Media => "Media key", Self::Delay => "Pause" }
     }
     pub fn parse(s: &str) -> Option<Self> { Self::ALL.into_iter().find(|k| k.id() == s) }
 }
@@ -22,8 +22,8 @@ impl StepKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
     pub kind: StepKind,
-    pub mods: u32, // Modifier-Bits wie im USB-HID-Report
-    pub code: u32, // HID-Tastencode (Position, nicht Zeichen)
+    pub mods: u32, // modifier bits as in the USB HID report
+    pub code: u32, // HID key code (position, not character)
     pub text: String,
     pub media: u32,
     pub ms: u32,
@@ -41,7 +41,7 @@ impl Step {
     fn describe(&self) -> String {
         match self.kind {
             StepKind::Text if self.text.is_empty() => "Text".into(),
-            StepKind::Text => format!("„{}“", self.text.replace('\r', "").replace('\n', " ")),
+            StepKind::Text => format!("“{}”", self.text.replace('\r', "").replace('\n', " ")),
             StepKind::Media => keys::media_name(self.media),
             _ => keys::combo_name(self.mods, self.code),
         }
@@ -61,8 +61,8 @@ impl Mode {
     }
     pub fn title(self) -> &'static str {
         match self {
-            Self::Keys => "Taste oder Kombination", Self::Text => "Text tippen", Self::Media => "Medientaste",
-            Self::Macro => "Makro aus mehreren Schritten", Self::Profile => "Profil wechseln", Self::None => "Nichts",
+            Self::Keys => "Key or combination", Self::Text => "Type text", Self::Media => "Media key",
+            Self::Macro => "Macro with several steps", Self::Profile => "Switch profile", Self::None => "Nothing",
         }
     }
     pub fn parse(s: &str) -> Self { Self::ALL.into_iter().find(|m| m.id() == s).unwrap_or(Self::None) }
@@ -83,15 +83,15 @@ impl KeyAction {
     pub fn summary(&self) -> String {
         if !self.label.trim().is_empty() { return self.label.trim().into(); }
         match self.mode {
-            Mode::Profile => "Profil wechseln".into(),
+            Mode::Profile => "Switch profile".into(),
             Mode::None => "–".into(),
             _ if self.steps.is_empty() => "–".into(),
-            Mode::Macro => format!("Makro ({})", self.steps.len()),
+            Mode::Macro => format!("Macro ({})", self.steps.len()),
             _ => self.steps[0].describe(),
         }
     }
 
-    /// Beim Wechsel zu "Makro" bleibt die bisherige Aktion als erster Schritt.
+    /// When switching to "Macro", the previous action stays as the first step.
     pub fn set_mode(&mut self, mode: Mode) {
         let single = match mode { Mode::Keys => Some(StepKind::Keys), Mode::Text => Some(StepKind::Text), Mode::Media => Some(StepKind::Media), _ => None };
         if let Some(kind) = single {
@@ -108,15 +108,15 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone)]
 pub struct Profile {
-    pub id: u64, // bleibt beim Umbenennen und Verschieben gleich
+    pub id: u64, // stays the same when renaming and moving
     pub name: String,
-    pub actions: Vec<KeyAction>,    // je Taste eine
-    pub turns: Vec<KeyAction>,      // je Encoder links, rechts
-    pub bmp: Option<Vec<u8>>,       // fertiges Bild für das Display
-    pub source: Option<Arc<Image>>, // Vorlage für Zoom und Ausschnitt
+    pub actions: Vec<KeyAction>,    // one per key
+    pub turns: Vec<KeyAction>,      // left, right for each encoder
+    pub bmp: Option<Vec<u8>>,       // finished image for the display
+    pub source: Option<Arc<Image>>, // original for zoom and crop
     pub zoom: f64,
     pub offset: (f64, f64),
-    pub revision: u64, // ändert sich mit dem Bild, für den Texturspeicher
+    pub revision: u64, // changes with the image, for the texture cache
 }
 
 impl Profile {
@@ -129,14 +129,14 @@ impl Profile {
         self.revision = NEXT.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// Fehlende Aktionen ergänzen. Überzählige bleiben erhalten, falls die
-    /// Hardware nur vorübergehend weniger Tasten hat.
+    /// Add missing actions. Extra ones are kept in case the hardware only
+    /// has fewer keys for a while.
     pub fn fit(&mut self, hw: &Hardware) {
         if self.actions.len() < hw.keys.len() { self.actions.resize_with(hw.keys.len(), Default::default); }
         if self.turns.len() < 2 * hw.encoders.len() { self.turns.resize_with(2 * hw.encoders.len(), Default::default); }
     }
 
-    /// Alle Aktionen der vorhandenen Tasten und Encoder; vorher `fit` aufrufen.
+    /// All actions of the existing keys and encoders; call `fit` first.
     pub fn slots(&self, hw: &Hardware) -> impl Iterator<Item = &KeyAction> {
         self.actions.iter().take(hw.keys.len()).chain(self.turns.iter().take(2 * hw.encoders.len()))
     }
@@ -160,7 +160,7 @@ pub struct DisplayInfo {
     pub rotation: i64,
     pub address: i64,
     pub flip: bool,
-    pub pin_names: &'static [&'static str], // benötigte Anschlüsse, z. B. "sck"
+    pub pin_names: &'static [&'static str], // required connections, e.g. "sck"
     pub pins: BTreeMap<String, String>,
 }
 
@@ -176,28 +176,28 @@ impl DisplayInfo {
         const SPI: &[&str] = &["sck", "mosi", "cs", "dc", "rst", "bl"];
         const I2C: &[&str] = &["sda", "scl"];
         vec![
-            Self::make("ST7789, 240×135 (1,14 Zoll)", "st7789", (240, 135), (40, 53), 270, SPI),
-            Self::make("ST7789, 240×240 (1,3 / 1,54 Zoll)", "st7789", (240, 240), (80, 0), 180, SPI),
-            Self::make("ST7789, 320×240 (2 Zoll)", "st7789", (320, 240), (0, 0), 270, SPI),
+            Self::make("ST7789, 240×135 (1.14 inch)", "st7789", (240, 135), (40, 53), 270, SPI),
+            Self::make("ST7789, 240×240 (1.3 / 1.54 inch)", "st7789", (240, 240), (80, 0), 180, SPI),
+            Self::make("ST7789, 320×240 (2 inch)", "st7789", (320, 240), (0, 0), 270, SPI),
             Self::make("OLED SSD1306, 128×64", "ssd1306", (128, 64), (0, 0), 0, I2C),
             Self::make("OLED SSD1306, 128×32", "ssd1306", (128, 32), (0, 0), 0, I2C),
         ]
     }
 
-    pub fn builtin(w: u32, h: u32) -> Self { Self::make(&format!("Eingebautes Display, {w}×{h}"), "builtin", (w, h), (0, 0), 0, &[]) }
+    pub fn builtin(w: u32, h: u32) -> Self { Self::make(&format!("Built-in display, {w}×{h}"), "builtin", (w, h), (0, 0), 0, &[]) }
 
     pub fn format(&self) -> Format { Format { w: self.width as usize, h: self.height as usize, mono: self.kind == "ssd1306" } }
 
     pub fn same_model(&self, o: &Self) -> bool { self.kind == o.kind && self.width == o.width && self.height == o.height }
 
-    /// Anschlüsse, ohne die das Display trotzdem läuft.
+    /// Connections the display works without.
     pub fn optional(pin: &str) -> bool { matches!(pin, "bl" | "rst" | "cs") }
 
     pub fn pin_label(pin: &str) -> String {
         match pin {
-            "sck" => "SCK (auch SCL, CLK)".into(),
-            "mosi" => "MOSI (auch SDA, DIN)".into(),
-            "bl" => "BL (Beleuchtung)".into(),
+            "sck" => "SCK (also SCL, CLK)".into(),
+            "mosi" => "MOSI (also SDA, DIN)".into(),
+            "bl" => "BL (backlight)".into(),
             _ => pin.to_uppercase(),
         }
     }
@@ -206,7 +206,7 @@ impl DisplayInfo {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hardware {
     pub keys: Vec<String>,
-    pub switch: i32, // Taste, die in jedem Profil das Profil wechselt, oder -1
+    pub switch: i32, // key that switches the profile in every profile, or -1
     pub encoders: Vec<EncoderPins>,
     pub display: Option<DisplayInfo>,
 }
@@ -219,29 +219,29 @@ impl Hardware {
     pub fn slots(&self) -> usize { self.keys.len() + 2 * self.encoders.len() }
 
     pub fn slot_title(&self, i: usize) -> String {
-        if i < self.keys.len() { return format!("Taste {}", i + 1); }
+        if i < self.keys.len() { return format!("Key {}", i + 1); }
         let turn = i - self.keys.len();
-        format!("Encoder {} {}", turn / 2 + 1, if turn % 2 == 0 { "links" } else { "rechts" })
+        format!("Encoder {} {}", turn / 2 + 1, if turn % 2 == 0 { "left" } else { "right" })
     }
 
     pub fn is_fixed(&self, i: usize) -> bool { i as i32 == self.switch }
 
     pub fn summary(&self) -> String {
-        let display = self.display.as_ref().map_or("kein Display".into(), |d| format!("Display {}×{}", d.width, d.height));
-        format!("{} {}, {} Encoder, {display}", self.keys.len(), if self.keys.len() == 1 { "Taste" } else { "Tasten" }, self.encoders.len())
+        let display = self.display.as_ref().map_or("no display".into(), |d| format!("display {}×{}", d.width, d.height));
+        format!("{} {}, {} {}, {display}", self.keys.len(), if self.keys.len() == 1 { "key" } else { "keys" }, self.encoders.len(), if self.encoders.len() == 1 { "encoder" } else { "encoders" })
     }
 
-    /// Das ursprüngliche Pico-Pad: sechs Tasten und ein 240x135-Display.
+    /// The original Pico pad: six keys and a 240x135 display.
     pub fn pico_pad() -> Self {
         let mut d = DisplayInfo::presets().remove(0);
         for (name, pin) in d.pin_names.iter().zip(["GP18", "GP19", "GP17", "GP16", "GP20", "GP21"]) { d.pins.insert(name.to_string(), pin.into()); }
         Hardware { keys: (2..8).map(|n| format!("GP{n}")).collect(), switch: 5, encoders: vec![], display: Some(d) }
     }
 
-    /// Liefert eine verständliche Meldung oder None, wenn alles passt.
+    /// Returns a readable message, or None if everything is fine.
     pub fn problem(&self) -> Option<String> {
         let mut claims: Vec<(String, String)> = vec![];
-        for (i, k) in self.keys.iter().enumerate() { claims.push((k.clone(), format!("Taste {}", i + 1))); }
+        for (i, k) in self.keys.iter().enumerate() { claims.push((k.clone(), format!("Key {}", i + 1))); }
         for (i, e) in self.encoders.iter().enumerate() {
             for p in [&e.a, &e.b] { claims.push((p.clone(), format!("Encoder {}", i + 1))); }
         }
@@ -250,22 +250,22 @@ impl Hardware {
             for name in d.pin_names {
                 match d.pins.get(*name).filter(|p| !p.is_empty()) {
                     Some(p) => claims.push((p.clone(), format!("Display {}", name.to_uppercase()))),
-                    None if !DisplayInfo::optional(name) && missing.is_none() => missing = Some(format!("Beim Display fehlt der Pin {}.", DisplayInfo::pin_label(name))),
+                    None if !DisplayInfo::optional(name) && missing.is_none() => missing = Some(format!("The display is missing the pin {}.", DisplayInfo::pin_label(name))),
                     None => {}
                 }
             }
         }
         let mut used: HashMap<&str, &str> = HashMap::new();
         for (pin, by) in &claims {
-            if let Some(other) = used.insert(pin, by) { return Some(format!("Pin {pin} ist doppelt vergeben: {other} und {by}.")); }
+            if let Some(other) = used.insert(pin, by) { return Some(format!("Pin {pin} is used twice: {other} and {by}.")); }
         }
         missing
     }
 }
 
-/// Erkennt aus den Pin-Änderungen Tasten und Encoder:
-/// Taste:   X an, X aus, ohne dass sich dazwischen ein anderer Pin ändert.
-/// Encoder: A an, B an, A aus, B aus (überlappend), beim Rechtsdrehen A zuerst.
+/// Detects keys and encoders from the pin changes:
+/// Key:     X on, X off, with no other pin changing in between.
+/// Encoder: A on, B on, A off, B off (overlapping), A first when turning right.
 #[derive(Default)]
 pub struct PinClassifier {
     last: Vec<(String, bool, i64)>,
@@ -289,7 +289,7 @@ impl PinClassifier {
             let (a, b) = (l[0].0.clone(), l[1].0.clone());
             let count = self.cycles.entry((a.clone(), b.clone())).or_insert(0);
             *count += 1;
-            // Zwei Umläufe, damit zwei kurz überlappende Tasten kein Encoder werden.
+            // Two cycles, so that two briefly overlapping keys do not become an encoder.
             if *count == 2 && !self.is_encoder(&a) && !self.is_encoder(&b) {
                 self.keys.retain(|k| *k != a && *k != b);
                 self.encoders.push(EncoderPins { a, b });

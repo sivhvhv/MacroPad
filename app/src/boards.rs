@@ -1,4 +1,4 @@
-//! Findet angeschlossene Mikrocontroller und spricht über USB-Seriell mit ihnen.
+//! Finds connected microcontrollers and talks to them over USB serial.
 use crate::device;
 use serde_json::Value;
 use std::io::{self, Read, Write};
@@ -14,9 +14,9 @@ use windows_sys::Win32::System::Registry::{RegCloseKey, RegQueryValueExW, KEY_RE
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
-    Circuit, // Laufwerk CIRCUITPY
-    Arduino, // MacroPad-Sketch über Seriell
-    Setup,   // Board erkannt, aber es fehlt noch die passende Grundsoftware
+    Circuit, // CIRCUITPY drive
+    Arduino, // MacroPad sketch over serial
+    Setup,   // board detected, but the basic software is still missing
 }
 
 #[derive(Clone, Debug)]
@@ -31,12 +31,12 @@ pub struct Board {
     pub needs_dtr: bool,
 }
 
-const USE_CIRCUITPYTHON: &str = "Für dieses Board gibt es CircuitPython: Lade es auf circuitpython.org/downloads herunter und spiele es auf. Danach erscheint das Laufwerk CIRCUITPY.";
-const S3_HINT: &str = "Beim ESP32-S3 geht es mit CircuitPython (circuitpython.org/downloads). Der ESP32-C3 kann keine USB-Tastatur sein und wird nicht unterstützt.";
-const UNSUPPORTED: &str = "Dieses Board wird noch nicht unterstützt.";
+const USE_CIRCUITPYTHON: &str = "CircuitPython is available for this board: download it from circuitpython.org/downloads and install it. After that, the CIRCUITPY drive appears.";
+const S3_HINT: &str = "The ESP32-S3 works with CircuitPython (circuitpython.org/downloads). The ESP32-C3 cannot be a USB keyboard and is not supported.";
+const UNSUPPORTED: &str = "This board is not supported yet.";
 
-/// USB-Kennung, Name, braucht DTR, Hinweis. Wandler-Chips stecken in vielen
-/// Boards; welches es genau ist, meldet später der MacroPad-Sketch.
+/// USB ID, name, needs DTR, hint. Converter chips are used in many boards;
+/// the MacroPad sketch later reports which one it is exactly.
 const KNOWN: &[(&str, &str, bool, &str)] = &[
     ("2341:0043", "Arduino Uno", false, ""), ("2341:0001", "Arduino Uno", false, ""),
     ("2341:0243", "Arduino Uno", false, ""), ("2A03:0043", "Arduino Uno", false, ""),
@@ -45,11 +45,11 @@ const KNOWN: &[(&str, &str, bool, &str)] = &[
     ("2A03:8036", "Arduino Leonardo / Pro Micro", true, ""),
     ("2341:8037", "Arduino Micro", true, ""), ("2341:0037", "Arduino Micro", true, ""),
     ("1B4F:9205", "SparkFun Pro Micro", true, ""), ("1B4F:9206", "SparkFun Pro Micro", true, ""),
-    ("1A86:7523", "Arduino Nano / Uno oder ESP32 (CH340)", false, ""), ("1A86:55D4", "ESP32 (CH9102)", false, ""),
+    ("1A86:7523", "Arduino Nano / Uno or ESP32 (CH340)", false, ""), ("1A86:55D4", "ESP32 (CH9102)", false, ""),
     ("10C4:EA60", "ESP32 (CP210x)", false, ""), ("0403:6001", "Arduino Nano (FTDI)", false, ""),
     ("303A:1001", "ESP32-S3 / ESP32-C3", false, S3_HINT),
     ("2341:0070", "Arduino Nano ESP32", false, USE_CIRCUITPYTHON), ("2341:005E", "Arduino Nano RP2040 Connect", false, USE_CIRCUITPYTHON),
-    ("2E8A:0005", "Raspberry Pi Pico mit MicroPython", false, USE_CIRCUITPYTHON), ("2E8A:000A", "Raspberry Pi Pico", false, USE_CIRCUITPYTHON),
+    ("2E8A:0005", "Raspberry Pi Pico with MicroPython", false, USE_CIRCUITPYTHON), ("2E8A:000A", "Raspberry Pi Pico", false, USE_CIRCUITPYTHON),
     ("2341:0069", "Arduino Uno R4", false, UNSUPPORTED), ("2341:1002", "Arduino Uno R4 WiFi", false, UNSUPPORTED),
     ("2341:0058", "Arduino Nano Every", false, UNSUPPORTED),
 ];
@@ -59,7 +59,7 @@ struct PortInfo { port: String, id: String, instance: String }
 fn from_wide(b: &[u16]) -> String { String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(b.len())]) }
 fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
 
-/// "USB\VID_2341&PID_0043\7573…" -> ("2341:0043", "7573…"). FTDI trennt mit "+".
+/// "USB\VID_2341&PID_0043\7573…" -> ("2341:0043", "7573…"). FTDI separates with "+".
 pub fn usb_id(instance_id: &str) -> Option<(String, String)> {
     let upper = instance_id.to_uppercase();
     let hex4 = |tag: &str| {
@@ -101,7 +101,7 @@ pub fn identify(id: &str, port: &str, instance: &str) -> Option<Board> {
     let k = KNOWN.iter().find(|k| k.0 == id)?;
     Some(Board {
         kind: if k.3.is_empty() { Kind::Arduino } else { Kind::Setup },
-        // Auch Dateiname der gespeicherten Einstellungen, deshalb nicht ändern.
+        // Also the file name of the saved settings, so do not change it.
         key: format!("{id}_{instance}").chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect(),
         title: format!("{} ({port})", k.1), root: PathBuf::new(), port: port.into(), uid: String::new(), hint: k.3, needs_dtr: k.2,
     })
@@ -111,7 +111,7 @@ fn drive_name(root: &Path) -> String { root.to_string_lossy().trim_end_matches('
 
 pub fn from_drive(root: &Path) -> io::Result<Board> {
     let info = String::from_utf8_lossy(&std::fs::read(root.join("boot_out.txt"))?).into_owned();
-    let name = info.split_once("; ").and_then(|p| p.1.split_once(" with ")).map_or("CircuitPython-Board", |p| p.0);
+    let name = info.split_once("; ").and_then(|p| p.1.split_once(" with ")).map_or("CircuitPython board", |p| p.0);
     let uid = info.split_once("UID:").and_then(|p| p.1.split_whitespace().next()).unwrap_or("").to_lowercase();
     let key = if uid.is_empty() { root.to_string_lossy().into_owned() } else { uid.clone() };
     Ok(Board {
@@ -128,7 +128,7 @@ pub fn find() -> Vec<Board> {
         let (path, root) = (wide(&name), PathBuf::from(&name));
         let mut label = [0u16; 64];
         let ready = unsafe {
-            GetDriveTypeW(path.as_ptr()) == 2 // Wechseldatenträger
+            GetDriveTypeW(path.as_ptr()) == 2 // removable drive
                 && GetVolumeInformationW(path.as_ptr(), label.as_mut_ptr(), 64, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), 0) != 0
         };
         if !ready { continue; }
@@ -137,7 +137,7 @@ pub fn find() -> Vec<Board> {
             list.extend(from_drive(&root));
         } else if label == "RPI-RP2" || label == "RP2350" || label.ends_with("BOOT") && root.join("INFO_UF2.TXT").is_file() {
             list.push(Board {
-                kind: Kind::Setup, key: format!("boot_{name}"), title: format!("Board im Startmodus ({})", drive_name(&root)),
+                kind: Kind::Setup, key: format!("boot_{name}"), title: format!("Board in boot mode ({})", drive_name(&root)),
                 root, port: String::new(), uid: String::new(), hint: USE_CIRCUITPYTHON, needs_dtr: false,
             });
         }
@@ -146,8 +146,8 @@ pub fn find() -> Vec<Board> {
     list
 }
 
-/// Die Konsole eines CIRCUITPY-Boards finden: Die Seriennummer entscheidet.
-/// None: Kein Port antwortet, also fehlt die MacroPad-Firmware.
+/// Find the console of a CIRCUITPY board: the serial number decides.
+/// None: no port answers, so the MacroPad firmware is missing.
 pub fn open_console(uid: &str) -> Option<SerialLink> {
     for p in ports().iter().filter(|p| KNOWN.iter().all(|k| k.0 != p.id)) {
         let Ok(link) = SerialLink::open(&p.port, true) else { continue };
@@ -163,12 +163,12 @@ pub type Listener = Box<dyn Fn(Value) + Send>;
 #[derive(Default)]
 struct Shared { inbox: Mutex<Vec<Value>>, arrived: Condvar, closed: AtomicBool, listener: Mutex<Option<Listener>> }
 
-/// Zeilenweise Verbindung. Nachrichten vom Board beginnen mit "MP:" + JSON.
+/// Line-based connection. Messages from the board start with "MP:" + JSON.
 pub struct SerialLink { port: Mutex<Box<dyn serialport::SerialPort>>, shared: Arc<Shared>, reader: Option<JoinHandle<()>> }
 
 impl SerialLink {
     pub fn open(name: &str, dtr: bool) -> io::Result<Self> {
-        // Ohne DTR/RTS starten Uno und ESP32 beim Verbinden nicht neu.
+        // Without DTR/RTS, Uno and ESP32 do not restart on connect.
         let mut port = serialport::new(name, 115200).timeout(Duration::from_millis(50)).dtr_on_open(dtr).open()?;
         port.write_request_to_send(dtr)?;
         let mut input = port.try_clone()?;
@@ -180,7 +180,7 @@ impl SerialLink {
                 match input.read(&mut buffer) {
                     Ok(n) => pending.extend_from_slice(&buffer[..n]),
                     Err(e) if matches!(e.kind(), io::ErrorKind::TimedOut | io::ErrorKind::Interrupted) => continue,
-                    Err(_) => break, // abgesteckt
+                    Err(_) => break, // unplugged
                 }
                 while let Some(end) = pending.iter().position(|c| *c == b'\n') {
                     let line: Vec<u8> = pending.drain(..=end).collect();
@@ -218,7 +218,7 @@ impl SerialLink {
         Ok(())
     }
 
-    /// Befehl senden und auf die Antwort warten; None, wenn keine kommt.
+    /// Send a command and wait for the answer; None if there is none.
     pub fn ask(&self, line: &str, answer: &str, ms: u64) -> Option<Value> {
         self.shared.inbox.lock().unwrap().clear();
         self.send(line).ok()?;
@@ -236,11 +236,11 @@ impl SerialLink {
 impl Drop for SerialLink {
     fn drop(&mut self) {
         self.shared.closed.store(true, Ordering::Relaxed);
-        if let Some(r) = self.reader.take() { let _ = r.join(); } // erst dann ist der Port frei
+        if let Some(r) = self.reader.take() { let _ = r.join(); } // only then is the port free
     }
 }
 
 pub fn parse(line: &str) -> Option<Value> {
     let at = line.find("MP:{")?;
-    serde_json::from_str(line[at + 3..].trim()).ok() // verstümmelte Zeile: None
+    serde_json::from_str(line[at + 3..].trim()).ok() // garbled line: None
 }

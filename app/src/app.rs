@@ -1,4 +1,4 @@
-//! Hauptfenster: Zustand der App und Oberfläche.
+//! Main window: app state and user interface.
 use crate::arduino::{self, HostPlayer};
 use crate::boards::{self, Board, Kind, SerialLink};
 use crate::device::{self, int, text};
@@ -15,7 +15,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Ergebnisse aus Hintergrund-Threads.
+/// Results from background threads.
 pub enum Msg {
     Found(Vec<Board>),
     Opened { key: String, result: Result<(SerialLink, Option<Value>), String> },
@@ -33,12 +33,12 @@ impl Mail {
 pub enum Ask { DeleteProfile, SwitchBoard(Board), InstallFirmware, SaveAnyway, Quit }
 struct Dialog { title: String, text: String, yes: &'static str, ask: Option<Ask> }
 
-/// Ein Stand der Bearbeitung, für „Rückgängig“ und „Zurücksetzen“.
+/// One state of the user's edits, for Undo and Reset.
 #[derive(Clone)]
 struct Snapshot { profiles: Vec<Profile>, hw: Hardware, format: Format, current: usize, slot: usize, dirty: bool }
 
 impl Snapshot {
-    /// Gleicher Inhalt; welche Taste gerade ausgewählt ist, zählt nicht.
+    /// Same content; which key is selected does not matter.
     fn same(&self, o: &Self) -> bool {
         self.hw == o.hw && self.profiles.len() == o.profiles.len() && self.profiles.iter().zip(&o.profiles).all(|(a, b)| {
             a.id == b.id && a.name == b.name && a.actions == b.actions && a.turns == b.turns && a.zoom == b.zoom && a.offset == b.offset && a.bmp == b.bmp
@@ -58,30 +58,30 @@ pub struct App {
     rx: Receiver<Msg>,
     pub dark: bool,
     gradients: Gradients,
-    pictures: HashMap<u64, (TextureHandle, TextureHandle)>, // Vorschau, kleines Bild
+    pictures: HashMap<u64, (TextureHandle, TextureHandle)>, // preview, thumbnail
     key_names: Vec<(u32, String)>,
 
     boards: Vec<Board>,
     pub board: Option<Board>,
-    last_key: Option<String>, // zu welchem Board die gezeigten Profile gehören
+    last_key: Option<String>, // the board the shown profiles belong to
     pub hw: Hardware,
     format: Format,
-    link: Option<Arc<SerialLink>>, // nur bei Arduino/ESP32 dauerhaft offen
+    link: Option<Arc<SerialLink>>, // kept open only for Arduino/ESP32
     link_no: u64,
-    native_hid: bool, // Board ist selbst eine USB-Tastatur
-    space: usize,     // Platz für Makros auf dem Arduino
+    native_hid: bool, // the board itself is a USB keyboard
+    space: usize,     // room for macros on the Arduino
     player: Option<HostPlayer>,
-    host_profile: usize, // aktives Profil, wenn der PC die Makros ausführt
+    host_profile: usize, // active profile when the PC runs the macros
 
     pub profiles: Vec<Profile>,
     pub current: usize,
     pub slot: usize,
     undo: Vec<Snapshot>,
-    base: Snapshot,          // Stand vor der laufenden Änderung
-    saved: Option<Snapshot>, // Stand auf dem Board
-    changed: Option<f64>,    // Zeitpunkt der letzten Änderung, die noch kein eigener Schritt ist
-    scrolled: bool,          // Änderung kam vom Mausrad
-    pub note: Option<String>, // letzte Meldung in der Statuszeile
+    base: Snapshot,          // state before the change in progress
+    saved: Option<Snapshot>, // state on the board
+    changed: Option<f64>,    // time of the last change that is not an undo step yet
+    scrolled: bool,          // the change came from the mouse wheel
+    pub note: Option<String>, // last message in the status line
     pub dirty: bool,
     pub busy: bool,
     connecting: bool,
@@ -107,11 +107,11 @@ impl App {
             saved: None, changed: None, scrolled: false, note: None, dirty: false, busy: false, connecting: false,
             edit: Default::default(), dialog: None, wizard: None, pick: None, quit: false,
         };
-        app.show(vec![Profile::new("Profil 1")], Hardware::pico_pad());
+        app.show(vec![Profile::new("Profile 1")], Hardware::pico_pad());
         app
     }
 
-    /// Regelmäßig nach Boards suchen.
+    /// Look for boards at regular intervals.
     pub fn start_search(&self) {
         let mail = self.mail.clone();
         std::thread::spawn(move || loop {
@@ -138,8 +138,8 @@ impl App {
                 self.connecting = false;
                 if self.board.as_ref().map(|b| &b.key) != Some(&key) { return; }
                 self.note = match result {
-                    Err(_) => Some("Verbindung nicht möglich. Benutzt ein anderes Programm (z. B. die Arduino IDE) den Port?".into()),
-                    Ok((_, None)) => Some("Der MacroPad-Sketch fehlt. „Sketch speichern…“ legt ihn für die Arduino IDE ab.".into()),
+                    Err(_) => Some("Could not connect. Is another program (such as the Arduino IDE) using the port?".into()),
+                    Ok((_, None)) => Some("The MacroPad sketch is missing. “Save sketch…” saves it for the Arduino IDE.".into()),
                     Ok((link, Some(id))) => {
                         let link = Arc::new(link);
                         self.listen(&link);
@@ -163,19 +163,19 @@ impl App {
                         self.saved = Some(self.snapshot());
                         self.last_key = Some(key);
                         let circuit = self.board.as_ref().is_some_and(|b| b.kind == Kind::Circuit);
-                        self.note = Some(if circuit { "Gespeichert. Das Board startet neu." } else { "Gespeichert." }.into());
+                        self.note = Some(if circuit { "Saved. The board is restarting." } else { "Saved." }.into());
                     }
-                    Err(e) => { self.note = Some("Nicht gespeichert.".into()); self.info("Speichern hat nicht geklappt", e); }
+                    Err(e) => { self.note = Some("Not saved.".into()); self.info("Saving failed", e); }
                 }
             }
             Msg::Console { installed, result } => {
                 self.busy = false;
                 self.note = None;
                 match result {
-                    Err(e) => self.info("Die Erkennung hat nicht geklappt", e),
+                    Err(e) => self.info("Detection failed", e),
                     Ok(Some(link)) => self.open_wizard(Arc::new(link), true),
-                    Ok(None) if installed => self.info("Keine Antwort", "Das Board antwortet nicht. Stecke es kurz ab und wieder an. Schließe auch andere Programme, die den Port benutzen (Mu, Thonny, Arduino IDE)."),
-                    Ok(None) => self.confirm("Firmware installieren?", "Für die Erkennung muss die aktuelle MacroPad-Firmware auf das Board. Eine fremde code.py wird vorher als code_alt.py gesichert.", "Installieren", Ask::InstallFirmware),
+                    Ok(None) if installed => self.info("No answer", "The board does not answer. Unplug it and plug it back in. Also close other programs that use the port (Mu, Thonny, Arduino IDE)."),
+                    Ok(None) => self.confirm("Install firmware?", "Detection needs the current MacroPad firmware on the board. An existing code.py of your own is backed up as code_old.py first.", "Install", Ask::InstallFirmware),
                 }
             }
         }
@@ -187,7 +187,7 @@ impl App {
         let gone = self.board.as_ref().is_some_and(|b| self.boards.iter().all(|f| f.key != b.key)) || self.link.as_ref().is_some_and(|l| l.closed());
         if gone { self.board = None; self.note = None; self.close_link(); }
         if self.board.is_none() {
-            // Fertige Boards zuerst; ungespeicherte Arbeit nie automatisch ersetzen.
+            // Boards that are ready come first; never replace unsaved work automatically.
             let next = self.boards.iter().filter(|b| !self.dirty || self.last_key.is_none() || self.last_key.as_ref() == Some(&b.key))
                 .min_by_key(|b| match b.kind { Kind::Circuit => 0, Kind::Arduino => 1, Kind::Setup => 2 }).cloned();
             if let Some(b) = next { self.connect(b); }
@@ -196,7 +196,7 @@ impl App {
 
     fn close_link(&mut self) {
         if let Some(p) = &self.player { p.release_all(); }
-        self.link_no += 1; // spätere Nachrichten der alten Verbindung ignorieren
+        self.link_no += 1; // ignore late messages from the old connection
         self.link = None;
     }
 
@@ -211,15 +211,15 @@ impl App {
         self.note = None;
         self.board = Some(b.clone());
         match b.kind {
-            // Gerade abgesteckt: Beim nächsten Suchlauf wird neu verbunden.
+            // Just unplugged: the next search reconnects.
             Kind::Circuit => if self.open_drive(&b).is_err() { self.board = None; },
             Kind::Arduino => {
                 self.connecting = true;
-                self.note = Some("Verbindung wird aufgebaut…".into());
+                self.note = Some("Connecting…".into());
                 let mail = self.mail.clone();
                 std::thread::spawn(move || {
                     let result = SerialLink::open(&b.port, b.needs_dtr).map_err(|e| e.to_string()).map(|l| {
-                        // Falls das Board beim Verbinden neu startet, mehrmals fragen.
+                        // Ask several times in case the board restarts on connect.
                         let id = (0..4).find_map(|_| l.ask("MP?", "id", 1000));
                         (l, id)
                     });
@@ -231,20 +231,20 @@ impl App {
     }
 
     fn open_drive(&mut self, b: &Board) -> std::io::Result<()> {
-        if self.dirty && self.last_key.as_ref() == Some(&b.key) { return Ok(()); } // kurz abgesteckt: eigene Änderungen behalten
+        if self.dirty && self.last_key.as_ref() == Some(&b.key) { return Ok(()); } // briefly unplugged: keep the user's changes
         let (loaded, h, ready) = device::load(&b.root)?;
         self.last_key = Some(b.key.clone());
         if self.dirty {
-            // Ohne Board bearbeitet: Profile behalten, Hardware vom Board nehmen.
+            // Edited without a board: keep the profiles, take the hardware from the board.
             self.apply_hardware(h);
             self.restart_history();
             self.saved = None;
-            self.note = Some("Deine Änderungen sind noch nicht gespeichert und würden die Profile auf dem Board ersetzen.".into());
+            self.note = Some("Your changes are not saved yet and would replace the profiles on the board.".into());
             return Ok(());
         }
         self.dirty = !ready && h.slots() > 0;
         if !ready {
-            self.note = Some(if h.slots() > 0 { "Noch nicht eingerichtet. Mit „Speichern“ werden Firmware, Bilder und Tasten übertragen." } else { "Noch nicht eingerichtet. Klicke auf „Hardware erkennen…“." }.into());
+            self.note = Some(if h.slots() > 0 { "Not set up yet. “Save” transfers the firmware, images and keys." } else { "Not set up yet. Click “Detect hardware…”." }.into());
         }
         self.show(loaded, h);
         if !ready { self.saved = None; }
@@ -265,15 +265,15 @@ impl App {
         match device::load_local(&self.board_file(&key)) {
             Ok(list) => {
                 self.last_key = Some(key);
-                if h.slots() == 0 { self.note = Some("Noch nicht eingerichtet. Klicke auf „Hardware erkennen…“.".into()); }
+                if h.slots() == 0 { self.note = Some("Not set up yet. Click “Detect hardware…”.".into()); }
                 self.show(list, h);
                 self.dirty = false;
             }
-            Err(e) => { self.close_link(); self.note = Some(format!("Gespeicherte Profile nicht lesbar: {e}")); }
+            Err(e) => { self.close_link(); self.note = Some(format!("Cannot read the saved profiles: {e}")); }
         }
     }
 
-    /// Tasten von Boards, die keine USB-Tastatur sein können.
+    /// Key presses from boards that cannot be a USB keyboard.
     fn on_board_message(&mut self, m: &Value) {
         let Some(player) = &self.player else { return };
         let ev = text(m, "ev", "");
@@ -295,7 +295,7 @@ impl App {
         }
         if change != 0 {
             self.host_profile = (self.host_profile as i64 + change).rem_euclid(self.profiles.len() as i64) as usize;
-            self.note = Some(format!("Aktives Profil: {}", self.profiles[self.host_profile].name));
+            self.note = Some(format!("Active profile: {}", self.profiles[self.host_profile].name));
         }
     }
 
@@ -307,7 +307,7 @@ impl App {
             (Kind::Arduino, Some(l)) => self.open_wizard(l, false),
             (Kind::Circuit, _) => {
                 self.busy = true;
-                self.note = Some("Verbindung zum Board wird aufgebaut…".into());
+                self.note = Some("Connecting to the board…".into());
                 let mail = self.mail.clone();
                 std::thread::spawn(move || mail.send(Msg::Console { installed: false, result: Ok(boards::open_console(&b.uid)) }));
             }
@@ -317,11 +317,11 @@ impl App {
     fn install_firmware(&mut self) {
         let Some(b) = self.board.clone() else { return };
         self.busy = true;
-        self.note = Some("Firmware wird installiert. Board nicht abstecken…".into());
+        self.note = Some("Installing firmware. Do not unplug the board…".into());
         let mail = self.mail.clone();
         std::thread::spawn(move || {
             let result = device::install_firmware(&b.root).map(|_| {
-                std::thread::sleep(Duration::from_secs(3)); // Neustart des Boards
+                std::thread::sleep(Duration::from_secs(3)); // the board restarts
                 boards::open_console(&b.uid).or_else(|| boards::open_console(&b.uid))
             });
             mail.send(Msg::Console { installed: true, result });
@@ -337,7 +337,7 @@ impl App {
     fn close_wizard(&mut self, result: Option<Hardware>) {
         let Some(w) = self.wizard.take() else { return };
         w.finish();
-        // Die Konsole des CIRCUITPY-Boards wird nur für den Assistenten geöffnet.
+        // The console of a CIRCUITPY board is only opened for the wizard.
         if self.link.is_none() { self.link_no += 1; }
         if let Some(h) = result { self.apply_hardware(h); }
     }
@@ -367,7 +367,7 @@ impl App {
             }
         }
         if bad.is_empty() { self.save(); return; }
-        self.confirm("Trotzdem speichern?", format!("Diese Zeichen gibt es auf deinem Tastaturlayout nicht, sie werden beim Tippen ausgelassen:\n\n{}", bad.join(" ")), "Speichern", Ask::SaveAnyway);
+        self.confirm("Save anyway?", format!("Your keyboard layout does not have these characters. They will be left out when typing:\n\n{}", bad.join(" ")), "Save", Ask::SaveAnyway);
     }
 
     pub fn save(&mut self) {
@@ -377,7 +377,7 @@ impl App {
         let files = device::build(&mut self.profiles, &hw);
         let macros = if self.native_hid { arduino::blob(&self.profiles, &hw) } else { vec![] };
         self.busy = true;
-        self.note = Some("Wird gespeichert. Board nicht abstecken…".into());
+        self.note = Some("Saving. Do not unplug the board…".into());
         std::thread::spawn(move || {
             let result = match link {
                 _ if b.kind == Kind::Circuit => device::save(&b.root, &files, &hw),
@@ -385,7 +385,7 @@ impl App {
                     let config = files.iter().find(|f| f.path == "config.json").map_or(&[][..], |f| &f.data);
                     device::save_local(&file, config).map_err(|e| e.to_string())
                 }),
-                None => Err("Keine Verbindung zum Board.".into()),
+                None => Err("No connection to the board.".into()),
             };
             mail.send(Msg::Saved { key: b.key, result });
         });
@@ -397,7 +397,7 @@ impl App {
         if !self.busy { self.note = None; }
     }
 
-    // ------------------------------------------- Rückgängig, Zurücksetzen
+    // --------------------------------------------------------- Undo, reset
 
     fn snapshot(&self) -> Snapshot {
         Snapshot { profiles: self.profiles.clone(), hw: self.hw.clone(), format: self.format, current: self.current, slot: self.slot, dirty: self.dirty }
@@ -409,7 +409,7 @@ impl App {
         self.base = self.snapshot();
     }
 
-    /// Die laufende Änderung wird ein eigener Schritt für „Rückgängig“.
+    /// Turn the change in progress into one undo step.
     fn commit(&mut self) {
         if self.changed.take().is_none() { return; }
         self.scrolled = false;
@@ -422,10 +422,10 @@ impl App {
         self.undo.push(old);
     }
 
-    /// Ziehen, Tippen und Mausrad sollen je ein Schritt sein, nicht Dutzende.
+    /// A drag, typing or scrolling should be one step each, not dozens.
     fn settle(&mut self, ctx: &Context) {
         let Some(last) = self.changed else {
-            // „Rückgängig“ springt dorthin, wo die Änderung passiert ist.
+            // Undo jumps to where the change was made.
             (self.base.current, self.base.slot) = (self.current, self.slot);
             return;
         };
@@ -445,7 +445,7 @@ impl App {
         self.note = None;
     }
 
-    /// Die ausgewählte Taste, wie sie zuletzt gespeichert wurde.
+    /// The selected key as it was last saved.
     fn saved_action(&self) -> KeyAction {
         let id = self.profiles[self.current].id;
         let find = |s: &Snapshot| {
@@ -458,19 +458,19 @@ impl App {
     pub fn ready(&self) -> bool { self.board.as_ref().is_some_and(|b| b.kind == Kind::Circuit || b.kind == Kind::Arduino && self.link.is_some()) }
 
     pub fn status(&self) -> String {
-        let Some(b) = &self.board else { return "Kein Board gefunden. Schließe dein MacroPad per USB an.".into() };
+        let Some(b) = &self.board else { return "No board found. Connect your MacroPad via USB.".into() };
         let mut parts = vec![b.title.clone()];
         if let Some(n) = &self.note { parts.push(n.clone()); }
-        else if b.kind == Kind::Setup { parts.push("Board erkannt, aber noch nicht bereit".into()); }
+        else if b.kind == Kind::Setup { parts.push("Board detected, but not ready yet".into()); }
         else {
             parts.push(self.hw.summary());
-            if self.dirty { parts.push("nicht gespeichert".into()); }
-            else if b.kind == Kind::Arduino && !self.native_hid { parts.push("App offen lassen, sie führt die Makros aus".into()); }
+            if self.dirty { parts.push("not saved".into()); }
+            else if b.kind == Kind::Arduino && !self.native_hid { parts.push("Keep the app open, it runs the macros".into()); }
         }
         parts.join("  ·  ")
     }
 
-    // ------------------------------------------------------------ Profile
+    // ----------------------------------------------------------- Profiles
 
     fn show(&mut self, list: Vec<Profile>, h: Hardware) {
         if let Some(d) = &h.display { self.format = d.format(); }
@@ -484,7 +484,7 @@ impl App {
         self.saved = Some(self.snapshot());
     }
 
-    /// Fehlende Aktionen ergänzen und eine bearbeitbare Taste auswählen.
+    /// Add missing actions and select a key that can be edited.
     fn fit(&mut self) {
         for p in &mut self.profiles { p.fit(&self.hw); }
         if self.slot >= self.hw.slots() || self.hw.is_fixed(self.slot) { self.slot = (0..self.hw.slots()).find(|i| !self.hw.is_fixed(*i)).unwrap_or(0); }
@@ -493,7 +493,7 @@ impl App {
     fn select(&mut self, i: usize) { self.current = i; self.edit = Default::default(); }
 
     fn add_profile(&mut self) {
-        self.profiles.push(Profile::new(&format!("Profil {}", self.profiles.len() + 1)));
+        self.profiles.push(Profile::new(&format!("Profile {}", self.profiles.len() + 1)));
         self.fit();
         self.select(self.profiles.len() - 1);
         self.touch();
@@ -521,11 +521,11 @@ impl App {
     pub fn open_image(&mut self, path: &Path) {
         match std::fs::read(path).ok().and_then(|d| picture::decode(&d)) {
             Some(img) => { self.profiles[self.current].source = Some(Arc::new(img)); self.set_zoom(1.0, true); }
-            None => self.info("Bild nicht lesbar", format!("Dieses Bild kann Windows nicht öffnen:\n{}\n\nSpeichere es als JPG oder PNG und versuche es nochmal.", path.display())),
+            None => self.info("Cannot read image", format!("Windows cannot open this image:\n{}\n\nSave it as JPG or PNG and try again.", path.display())),
         }
     }
 
-    /// Texturen eines Bildes: scharfe Pixel für die Vorschau, weich für die Liste.
+    /// Textures of an image: sharp pixels for the preview, smooth for the list.
     fn picture(&mut self, i: usize) -> Option<(TextureId, TextureId)> {
         let p = &self.profiles[i];
         let (bmp, rev) = (p.bmp.as_ref()?, p.revision);
@@ -540,7 +540,7 @@ impl App {
         self.pictures.get(&rev).map(|t| (t.0.id(), t.1.id()))
     }
 
-    // --------------------------------------------------------- Oberfläche
+    // ------------------------------------------------------ User interface
 
     pub fn draw(&mut self, ui: &mut Ui) {
         self.receive();
@@ -585,19 +585,19 @@ impl App {
         if ui.add_enabled_ui(enabled, |ui| save_button(ui, p)).inner.clicked() { self.check_save(); }
         ui.add_space(8.0);
         let enabled = !self.busy && (!self.undo.is_empty() || self.changed.is_some());
-        if ui.add_enabled_ui(enabled, |ui| undo_button(ui, p)).inner.on_hover_text("Letzte Änderung rückgängig machen (Strg+Z)").clicked() { self.undo(); }
+        if ui.add_enabled_ui(enabled, |ui| undo_button(ui, p)).inner.on_hover_text("Undo the last change (Ctrl+Z)").clicked() { self.undo(); }
         ui.add_space(8.0);
         let label = match &self.board {
-            Some(b) if b.kind == Kind::Setup => "So geht es weiter…",
-            Some(b) if b.kind == Kind::Arduino && self.link.is_none() => "Sketch speichern…",
-            _ => "Hardware erkennen…",
+            Some(b) if b.kind == Kind::Setup => "What to do next…",
+            Some(b) if b.kind == Kind::Arduino && self.link.is_none() => "Save sketch…",
+            _ => "Detect hardware…",
         };
         let enabled = self.board.is_some() && !self.busy && !self.connecting;
         if ui.add_enabled_ui(enabled, |ui| Pill::new(label).big().show(ui, p)).inner.clicked() { self.detect_hardware(); }
         ui.add_space(18.0);
         if switch(ui, p, "Dark Mode", &mut self.dark).changed() {
             theme::apply(ui.ctx(), self.palette());
-            if save_dark(&self.settings, self.dark).is_err() { self.note = Some("Dark Mode konnte nicht gespeichert werden.".into()); }
+            if save_dark(&self.settings, self.dark).is_err() { self.note = Some("Could not save the Dark Mode setting.".into()); }
         }
         if self.boards.len() > 1 || self.boards.len() == 1 && self.board.is_none() {
             ui.add_space(16.0);
@@ -606,7 +606,7 @@ impl App {
             if let Some(i) = dropdown(ui, p, "boards", &names, selected, 190.0).filter(|_| !self.busy && !self.connecting) {
                 let b = self.boards[i].clone();
                 if self.dirty && self.last_key.as_ref() != Some(&b.key) {
-                    self.confirm("Änderungen verwerfen?", format!("Es gibt nicht gespeicherte Änderungen. Verwerfen und „{}“ öffnen?", b.title), "Verwerfen", Ask::SwitchBoard(b));
+                    self.confirm("Discard changes?", format!("There are unsaved changes. Discard them and open “{}”?", b.title), "Discard", Ask::SwitchBoard(b));
                 } else { self.connect(b); }
             }
         }
@@ -628,7 +628,7 @@ impl App {
 
     fn profile_list(&mut self, ui: &mut Ui, p: Palette) {
         ui.add_space(4.0);
-        title(ui, p, "Profile");
+        title(ui, p, "Profiles");
         ui.add_space(10.0);
         let height = ui.available_height() - 86.0;
         let mut clicked = None;
@@ -657,15 +657,15 @@ impl App {
         });
         if let Some(i) = clicked { self.select(i); }
         ui.add_space(8.0);
-        for (a, b) in [("Nach oben", "Nach unten"), ("Neu", "Löschen")] {
+        for (a, b) in [("Move up", "Move down"), ("New", "Delete")] {
             ui.horizontal(|ui| {
                 let one = Pill::new(a).width(96.0).show(ui, p).clicked();
                 ui.add_space(6.0);
                 let two = Pill::new(b).width(96.0).show(ui, p).clicked();
                 match (a, one, two) {
-                    ("Neu", true, _) => self.add_profile(),
-                    ("Neu", _, true) if self.profiles.len() == 1 => self.info("Nicht möglich", "Das letzte Profil kann nicht gelöscht werden."),
-                    ("Neu", _, true) => self.confirm("Profil löschen?", format!("Soll das Profil „{}“ gelöscht werden?", self.profiles[self.current].name), "Löschen", Ask::DeleteProfile),
+                    ("New", true, _) => self.add_profile(),
+                    ("New", _, true) if self.profiles.len() == 1 => self.info("Not possible", "The last profile cannot be deleted."),
+                    ("New", _, true) => self.confirm("Delete profile?", format!("Delete the profile “{}”?", self.profiles[self.current].name), "Delete", Ask::DeleteProfile),
                     (_, true, _) => self.move_profile(-1),
                     (_, _, true) => self.move_profile(1),
                     _ => {}
@@ -694,7 +694,7 @@ impl App {
     fn profile_name(&mut self, ui: &mut Ui, p: Palette) {
         let edit = TextEdit::singleline(&mut self.profiles[self.current].name).id(Id::unique("profile-name")).char_limit(24)
             .font(italic(34.0)).desired_width(540.0).frame(Frame::new());
-        let r = ui.add(edit).on_hover_text("Profilname: hineinklicken zum Ändern");
+        let r = ui.add(edit).on_hover_text("Profile name: click to change");
         let color = if r.hovered() || r.has_focus() { p.accent } else { p.line };
         ui.painter().hline(r.rect.left()..=r.rect.left() + 540.0, r.rect.bottom() + 2.0, Stroke::new(1.0, color));
         if r.changed() { self.touch(); }
@@ -725,23 +725,23 @@ impl App {
             self.touch();
         } else if !has_source && r.clicked() { self.pick = Some(Pick::Image); }
         if has_source && r.hovered() {
-            // Das Mausrad zoomt hier, statt die Seite zu verschieben.
+            // The mouse wheel zooms here instead of scrolling the page.
             let y = ui.input_mut(|i| std::mem::take(&mut i.smooth_scroll_delta).y);
             if y != 0.0 { self.scrolled = true; self.set_zoom(self.profiles[self.current].zoom * (y as f64 * 0.002).exp(), false); }
         }
 
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            for name in ["Bild wählen…", "Ausfüllen", "Ganzes Bild", "Drehen", "Entfernen"] {
+            for name in ["Choose image…", "Fill", "Whole image", "Rotate", "Remove"] {
                 let hit = Pill::new(name).show(ui, p).clicked();
                 ui.add_space(7.0);
                 if !hit { continue; }
                 match (name, self.profiles[self.current].source.clone()) {
-                    ("Bild wählen…", _) => self.pick = Some(Pick::Image),
-                    ("Ausfüllen", _) => self.set_zoom(1.0, true),
-                    ("Ganzes Bild", _) => self.set_zoom(0.0, true),
-                    ("Drehen", Some(img)) => { self.profiles[self.current].source = Some(Arc::new(img.rotated())); self.set_zoom(1.0, true); }
-                    ("Entfernen", _) => { let q = &mut self.profiles[self.current]; q.source = None; q.set_bmp(None); self.touch(); }
+                    ("Choose image…", _) => self.pick = Some(Pick::Image),
+                    ("Fill", _) => self.set_zoom(1.0, true),
+                    ("Whole image", _) => self.set_zoom(0.0, true),
+                    ("Rotate", Some(img)) => { self.profiles[self.current].source = Some(Arc::new(img.rotated())); self.set_zoom(1.0, true); }
+                    ("Remove", _) => { let q = &mut self.profiles[self.current]; q.source = None; q.set_bmp(None); self.touch(); }
                     _ => {}
                 }
             }
@@ -757,22 +757,22 @@ impl App {
             if let Some(z) = new { self.set_zoom(z, false); }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let Some(d) = &mut self.hw.display else { return };
-                if switch(ui, p, "Display 180° drehen", &mut d.flip).on_hover_text("Dreht die Anzeige auf dem MacroPad, nicht die Vorschau").changed() { self.touch(); }
+                if switch(ui, p, "Rotate display 180°", &mut d.flip).on_hover_text("Rotates the picture on the MacroPad, not this preview").changed() { self.touch(); }
             });
         });
         ui.add_space(4.0);
-        ui.label(RichText::new("Bild hineinziehen, dann mit der Maus verschieben und mit dem Mausrad zoomen.").small().color(p.muted));
+        ui.label(RichText::new("Drop an image here, then drag to move it and use the mouse wheel to zoom.").small().color(p.muted));
         ui.add_space(10.0);
     }
 
     fn key_view(&mut self, ui: &mut Ui, p: Palette) {
         let keys = self.hw.keys.len();
-        if keys > 0 || self.hw.slots() == 0 { title(ui, p, "Tasten"); ui.add_space(8.0); }
-        if self.hw.slots() == 0 { ui.label(RichText::new("Noch keine Tasten eingerichtet. Klicke oben auf „Hardware erkennen…“.").color(p.muted)); }
+        if keys > 0 || self.hw.slots() == 0 { title(ui, p, "Keys"); ui.add_space(8.0); }
+        if self.hw.slots() == 0 { ui.label(RichText::new("No keys set up yet. Click “Detect hardware…” at the top.").color(p.muted)); }
         self.tiles(ui, p, 0..keys, 3);
         if !self.hw.encoders.is_empty() {
             ui.add_space(10.0);
-            title(ui, p, "Encoder");
+            title(ui, p, "Encoders");
             ui.add_space(8.0);
             self.tiles(ui, p, keys..self.hw.slots(), 2);
         }
@@ -785,7 +785,7 @@ impl App {
             ui.horizontal(|ui| for &i in row {
                 let fixed = self.hw.is_fixed(i);
                 let (rect, r) = ui.allocate_exact_size(vec2(width, 94.0), if fixed { Sense::hover() } else { Sense::click() });
-                let (title, name) = (self.hw.slot_title(i), if fixed { "Profil wechseln" } else { names[i].as_str() });
+                let (title, name) = (self.hw.slot_title(i), if fixed { "Switch profile" } else { names[i].as_str() });
                 r.widget_info(|| WidgetInfo::labeled(Role::Button, !fixed, format!("{title}: {name}")));
                 let tile = rect.shrink(3.0);
                 let color = if fixed {
@@ -793,7 +793,7 @@ impl App {
                     p.text.gamma_multiply(0.5)
                 } else {
                     textured(ui, tile, 23, &self.gradients.tiles[i % 5]);
-                    if i % 5 == 0 { rgb(0x1D0D10) } else { Color32::WHITE } // nur der helle Verlauf braucht dunkle Schrift
+                    if i % 5 == 0 { rgb(0x1D0D10) } else { Color32::WHITE } // only the light gradient needs dark text
                 };
                 let ring = if fixed { Color32::TRANSPARENT } else if i == self.slot { p.text } else if r.hovered() || r.has_focus() { p.accent } else { Color32::TRANSPARENT };
                 ui.painter().rect_stroke(rect, 26, Stroke::new(3.0, ring), StrokeKind::Inside);
@@ -823,8 +823,8 @@ impl App {
             ui.set_width(308.0);
             edit::action(ui, &mut new, &title, &mut self.edit, &self.key_names);
             ui.add_space(10.0);
-            let button = ui.add_enabled_ui(new != saved, |ui| Pill::new("Zurücksetzen").width(308.0).show(ui, LILAC)).inner;
-            if button.on_hover_text(format!("{title} wieder so einstellen, wie sie zuletzt gespeichert wurde")).clicked() { new = saved.clone(); self.edit = Default::default(); }
+            let button = ui.add_enabled_ui(new != saved, |ui| Pill::new("Reset").width(308.0).show(ui, LILAC)).inner;
+            if button.on_hover_text(format!("Set {title} back to how it was last saved")).clicked() { new = saved.clone(); self.edit = Default::default(); }
         });
         if new != *action { *action = new; self.touch(); }
     }
@@ -842,7 +842,7 @@ impl App {
             ui.allocate_ui_with_layout(vec2(420.0, 44.0), Layout::right_to_left(Align::Center), |ui| {
                 yes = Pill::new(d.yes).big().strong(true).show(ui, p).clicked();
                 ui.add_space(10.0);
-                if d.ask.is_some() { no = Pill::new("Abbrechen").big().show(ui, p).clicked(); }
+                if d.ask.is_some() { no = Pill::new("Cancel").big().show(ui, p).clicked(); }
             });
         });
         no |= modal.should_close();
@@ -860,41 +860,41 @@ impl App {
 
     fn closing(&mut self, ctx: &Context) {
         if !ctx.input(|i| i.viewport().close_requested()) || self.quit { return; }
-        // Alt+F4 beim Aufnehmen einer Taste soll die App nicht schließen.
+        // Alt+F4 while recording a key must not close the app.
         if self.busy || self.edit.capturing() { ctx.send_viewport_cmd(ViewportCommand::CancelClose); }
         else if self.dirty {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            self.confirm("Trotzdem schließen?", "Es gibt Änderungen, die noch nicht auf dem Board gespeichert sind.", "Schließen", Ask::Quit);
+            self.confirm("Close anyway?", "There are changes that are not saved to the board yet.", "Close", Ask::Quit);
         }
     }
 
     fn save_sketch(&mut self, chosen: &Path) {
-        // Die Arduino IDE verlangt einen Ordner mit dem Namen des Sketches.
+        // The Arduino IDE requires a folder with the name of the sketch.
         let mut folder = chosen.parent().unwrap_or(chosen).to_path_buf();
         if folder.file_name().is_none_or(|n| n != "MacroPad") { folder.push("MacroPad"); }
         let file = folder.join("MacroPad.ino");
         if let Err(e) = std::fs::create_dir_all(&folder).and_then(|_| std::fs::write(&file, device::SKETCH)) {
-            self.info("Der Sketch konnte nicht gespeichert werden", e.to_string());
+            self.info("Could not save the sketch", e.to_string());
             return;
         }
         let port = self.board.as_ref().map_or(String::new(), |b| b.port.clone());
-        self.info("Sketch gespeichert", format!("{}\n\n1. Datei in der Arduino IDE öffnen.\n2. Unter „Werkzeuge“ dein Board und {port} wählen.\n3. Auf „Hochladen“ klicken und danach den seriellen Monitor schließen.\n4. Board kurz ab- und wieder anstecken.", file.display()));
+        self.info("Sketch saved", format!("{}\n\n1. Open the file in the Arduino IDE.\n2. Under “Tools”, select your board and {port}.\n3. Click “Upload”, then close the serial monitor.\n4. Unplug the board and plug it back in.", file.display()));
     }
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.draw(ui);
-        // Windows-Dateidialoge erst nach dem Zeichnen, sie halten das Fenster an.
+        // Open Windows file dialogs only after drawing, they block the window.
         match self.pick.take() {
             Some(Pick::Image) => {
-                let title = format!("Bild für „{}“ wählen", self.profiles[self.current].name);
+                let title = format!("Choose an image for “{}”", self.profiles[self.current].name);
                 let d = rfd::FileDialog::new().set_parent(frame).set_title(title)
-                    .add_filter("Bilder", &["jpg", "jpeg", "png", "bmp", "gif", "webp", "heic", "heif", "avif", "tif", "tiff", "ico"]).add_filter("Alle Dateien", &["*"]);
+                    .add_filter("Images", &["jpg", "jpeg", "png", "bmp", "gif", "webp", "heic", "heif", "avif", "tif", "tiff", "ico"]).add_filter("All files", &["*"]);
                 if let Some(f) = d.pick_file() { self.open_image(&f); }
             }
             Some(Pick::Sketch) => {
-                let d = rfd::FileDialog::new().set_parent(frame).set_title("MacroPad-Sketch speichern").set_file_name("MacroPad.ino").add_filter("Arduino-Sketch", &["ino"]);
+                let d = rfd::FileDialog::new().set_parent(frame).set_title("Save MacroPad sketch").set_file_name("MacroPad.ino").add_filter("Arduino sketch", &["ino"]);
                 if let Some(f) = d.save_file() { self.save_sketch(&f); }
             }
             None => {}
@@ -902,19 +902,19 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
-        // Vom PC gehaltene Tasten loslassen, bevor der Prozess endet.
+        // Release keys held by the PC before the process ends.
         if let Some(p) = &self.player { p.release_all(); std::thread::sleep(Duration::from_millis(80)); }
     }
 }
 
-// --------------------------------------------------------- Einstellungen
+// -------------------------------------------------------------- Settings
 
 pub fn settings_folder() -> PathBuf { PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("MacroPad") }
 
 pub fn load_dark(folder: &Path) -> bool {
     let saved = std::fs::read(folder.join("settings.json")).ok().and_then(|d| serde_json::from_slice::<Value>(&d).ok());
     if let Some(on) = saved.and_then(|v| v["dark"].as_bool()) { return on; }
-    windows_prefers_dark() // Beim ersten Start gilt die Einstellung von Windows.
+    windows_prefers_dark() // On first start, follow the Windows setting.
 }
 
 fn windows_prefers_dark() -> bool {

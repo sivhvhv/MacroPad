@@ -1,9 +1,9 @@
-// MacroPad-Firmware 2 für Arduino (Uno, Nano, Mega, Leonardo, Micro, Pro Micro)
-// und den klassischen ESP32. Pins und Makros überträgt die MacroPad-App.
+// MacroPad firmware 2 for Arduino (Uno, Nano, Mega, Leonardo, Micro, Pro Micro)
+// and the classic ESP32. The MacroPad app transfers the pins and macros.
 //
-// Leonardo/Micro/Pro Micro sind selbst eine USB-Tastatur und speichern die
-// Makros im EEPROM. Uno, Nano, Mega und ESP32 können das nicht: Sie melden die
-// Tasten an die App, und die App führt das Makro auf dem PC aus.
+// Leonardo/Micro/Pro Micro are USB keyboards themselves and store the macros
+// in EEPROM. Uno, Nano, Mega and ESP32 cannot do that: they report the keys
+// to the app, and the app runs the macro on the PC.
 
 #include <Arduino.h>
 #include <EEPROM.h>
@@ -14,7 +14,7 @@
 #elif defined(__AVR__) || defined(CONFIG_IDF_TARGET_ESP32)
   #define NATIVE_HID 0
 #else
-  #error "Nicht unterstützt. Boards wie ESP32-S2/S3 und RP2040 nutzen die CircuitPython-Firmware."
+  #error "Not supported. Boards like ESP32-S2/S3 and RP2040 use the CircuitPython firmware."
 #endif
 
 #if defined(ARDUINO_AVR_UNO)
@@ -38,7 +38,7 @@ const uint8_t MAX_ENCODERS = 4;
 const uint8_t NO_SWITCH = 255;
 const uint8_t DEBOUNCE_MS = 8;
 
-// EEPROM: 'M' 'P' 2 | Tasten | Encoder | Profil-Taste | Pins ... | ab 40 Makros
+// EEPROM: 'M' 'P' 2 | keys | encoders | profile key | pins ... | macros from 40
 const int ADDR_PINS = 6;
 const int ADDR_MACROS = 40;
 const int STORAGE_SIZE = 1024;
@@ -59,14 +59,14 @@ uint32_t lastMessage = 0;
 // --- Pins -------------------------------------------------------------------
 
 #if defined(CONFIG_IDF_TARGET_ESP32)
-// Ohne Flash (6-11), PSRAM (16, 17), USB-Seriell (1, 3) und reine Eingänge (34-39).
+// Without flash (6-11), PSRAM (16, 17), USB serial (1, 3) and input-only pins (34-39).
 const uint8_t SCAN_PINS[] = {0, 2, 4, 5, 12, 13, 14, 15, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33};
 const uint8_t SCAN_COUNT = sizeof(SCAN_PINS);
 uint8_t scanPin(uint8_t index) { return SCAN_PINS[index]; }
 bool usablePin(uint8_t) { return true; }
 #else
 #if NATIVE_HID
-const uint8_t SCAN_COUNT = 24;  // darüber liegen nur doppelte Namen
+const uint8_t SCAN_COUNT = 24;  // above that there are only duplicate names
 #else
 const uint8_t SCAN_COUNT = NUM_DIGITAL_PINS;
 #endif
@@ -75,20 +75,20 @@ bool usablePin(uint8_t pin) {
 #if NATIVE_HID
   return pin != 13 && pin != 17;            // LEDs
 #else
-  return pin > 1 && pin != LED_BUILTIN;     // 0 und 1 sind die USB-Verbindung
+  return pin > 1 && pin != LED_BUILTIN;     // 0 and 1 are the USB connection
 #endif
 }
 #endif
 
 uint8_t scanState[(SCAN_COUNT + 7) / 8];
 
-// --- Speicher ---------------------------------------------------------------
+// --- Storage ----------------------------------------------------------------
 
 void storageWrite(int address, uint8_t value) {
 #if defined(ESP32)
   EEPROM.write(address, value);
 #else
-  EEPROM.update(address, value);  // schont das EEPROM
+  EEPROM.update(address, value);  // saves EEPROM wear
 #endif
 }
 
@@ -127,7 +127,7 @@ void loadHardware() {
   }
 }
 
-// --- USB-Tastatur (nur ATmega32U4) ------------------------------------------
+// --- USB keyboard (ATmega32U4 only) -----------------------------------------
 
 #if NATIVE_HID
 const uint8_t REPORT_KEYBOARD = 2, REPORT_MEDIA = 3;
@@ -142,7 +142,7 @@ const uint8_t HID_DESCRIPTOR[] PROGMEM = {
 };
 
 struct HidSetup {
-  // Muss vor der USB-Anmeldung passieren, deshalb im Konstruktor.
+  // Has to happen before USB enumeration, hence in the constructor.
   HidSetup() {
     static HIDSubDescriptor node(HID_DESCRIPTOR, sizeof(HID_DESCRIPTOR));
     HID().AppendDescriptor(&node);
@@ -152,7 +152,7 @@ struct HidSetup {
 uint8_t heldMods[MAX_KEYS], heldCode[MAX_KEYS];
 uint8_t profile = 0;
 
-// Sendet alles, was gerade gehalten wird, plus optional einen weiteren Anschlag.
+// Sends everything currently held, plus optionally one more key press.
 void sendKeyboard(uint8_t mods, uint8_t code) {
   uint8_t report[8] = {mods, 0, 0, 0, 0, 0, 0, 0};
   uint8_t used = 2;
@@ -168,7 +168,7 @@ void sendMedia(uint16_t code) { HID().SendReport(REPORT_MEDIA, &code, 2); }
 
 uint16_t read16(int address) { return EEPROM.read(address) | (uint16_t)EEPROM.read(address + 1) << 8; }
 
-// Makros: Anzahl Profile | Aktionen je Profil | je Aktion: Art, Länge (2), Daten
+// Macros: number of profiles | actions per profile | per action: type, length (2), data
 bool findAction(uint8_t slot, uint8_t &mode, int &start, int &end) {
   uint8_t profiles = EEPROM.read(ADDR_MACROS), slots = EEPROM.read(ADDR_MACROS + 1);
   if (profiles == 0 || profiles == 255 || slots != keyCount + 2 * encoderCount) return false;
@@ -194,22 +194,22 @@ void stroke(uint8_t mods, uint8_t code) {
 void runMacro(int address, int end) {
   while (address < end) {
     switch (EEPROM.read(address++)) {
-      case 1:  // Taste: Modifier, Code
+      case 1:  // key: modifiers, code
         stroke(EEPROM.read(address), EEPROM.read(address + 1));
         address += 2;
         break;
-      case 2: {  // Text: Anzahl, dann je Zeichen Modifier und Code
+      case 2: {  // text: count, then modifiers and code per character
         uint8_t count = EEPROM.read(address++);
         for (; count > 0; count--, address += 2) stroke(EEPROM.read(address), EEPROM.read(address + 1));
         break;
       }
-      case 3:  // Medientaste
+      case 3:  // media key
         sendMedia(read16(address));
         delay(10);
         sendMedia(0);
         address += 2;
         break;
-      case 4:  // Pause in ms
+      case 4:  // pause in ms
         delay(read16(address));
         address += 2;
         break;
@@ -270,7 +270,7 @@ void onTurn(uint8_t index, int8_t direction) {
   }
 }
 
-#else  // Tasten an die App melden
+#else  // report keys to the app
 
 void sendEvent(const __FlashStringHelper *name, uint8_t index, int8_t value) {
   Serial.print(F("MP:{\"ev\":\""));
@@ -286,7 +286,7 @@ void onKey(uint8_t index, bool pressed) { sendEvent(F("key"), index, pressed ? 1
 void onTurn(uint8_t index, int8_t direction) { sendEvent(F("turn"), index, direction); }
 #endif
 
-// --- Eingänge ---------------------------------------------------------------
+// --- Inputs -----------------------------------------------------------------
 
 void readInputs() {
   uint32_t now = millis();
@@ -299,7 +299,7 @@ void readInputs() {
     }
   }
   for (uint8_t i = 0; i < encoderCount; i++) {
-    // Beim Rechtsdrehen schaltet A vor B: 0 -> 1 -> 2 -> 3 -> 0
+    // When turning right, A switches before B: 0 -> 1 -> 2 -> 3 -> 0
     bool a = digitalRead(encoderPins[i][0]) == LOW, b = digitalRead(encoderPins[i][1]) == LOW;
     uint8_t state = a ? (b ? 2 : 1) : (b ? 3 : 0);
     if (state == encoderState[i]) continue;
@@ -315,7 +315,7 @@ void readInputs() {
   }
 }
 
-// --- Verbindung zur App -----------------------------------------------------
+// --- Connection to the app --------------------------------------------------
 
 void sendId() {
   Serial.print(F("MP:{\"ev\":\"id\",\"fw\":2,\"kind\":\"arduino\",\"board\":\"" BOARD_NAME "\",\"hid\":"));
@@ -382,7 +382,7 @@ void reply(bool ok) {
   Serial.println(ok ? F("MP:{\"ev\":\"ok\"}") : F("MP:{\"ev\":\"error\"}"));
 }
 
-// "HW <Tasten> <Pins...> <Encoder> <A B ...> <Profil-Taste>"
+// "HW <keys> <pins...> <encoders> <A B ...> <profile key>"
 bool setHardware(char *text) {
   int values[2 + MAX_KEYS + 2 * MAX_ENCODERS + 1];
   const uint8_t limit = sizeof(values) / sizeof(values[0]);
@@ -418,7 +418,7 @@ int hexDigit(char c) {
   return -1;
 }
 
-// "W <Position> <Hex>" schreibt einen Teil der Makros.
+// "W <position> <hex>" writes a part of the macros.
 bool writeMacros(char *text) {
   char *hex;
   long offset = strtol(text, &hex, 10);
@@ -467,7 +467,7 @@ void loop() {
   readSerial();
   if (scanning) {
     scanInputs();
-    if (millis() - lastMessage > 10000) endScan();  // App wurde geschlossen
+    if (millis() - lastMessage > 10000) endScan();  // the app was closed
   } else {
     readInputs();
   }

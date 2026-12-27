@@ -1,6 +1,6 @@
-# MacroPad-Firmware 2 (CircuitPython)
-# Pins, Bilder und Tastenbelegung stehen in /config.json und werden von der
-# MacroPad-App geschrieben. Diese Datei muss man dafür nicht ändern.
+# MacroPad firmware 2 (CircuitPython)
+# Pins, images and key assignments are stored in /config.json and written by
+# the MacroPad app. There is no need to change this file.
 
 import binascii
 import gc
@@ -21,11 +21,11 @@ import usb_hid
 from adafruit_hid.consumer_control import ConsumerControl
 from adafruit_hid.keyboard import Keyboard
 
-RAM_RESERVE = 30000  # so viel RAM bleibt neben den Bildern immer frei
+RAM_RESERVE = 30000  # this much RAM always stays free besides the images
 
-# --- Konfiguration ----------------------------------------------------------
+# --- Configuration ----------------------------------------------------------
 
-# Aufbau des ursprünglichen Pico-Pads, falls config.json keine Hardware nennt.
+# Layout of the original Pico pad, in case config.json names no hardware.
 DEFAULT_HARDWARE = {
     "keys": ["GP2", "GP3", "GP4", "GP5", "GP6", "GP7"],
     "switch": 5,
@@ -50,10 +50,10 @@ def load_config():
                     DEFAULT_HARDWARE["display"]["flip"] = config.get("rotation") == 90
                 return config
         except (OSError, ValueError, KeyError, TypeError) as error:
-            print(path, "nicht lesbar:", repr(error))
+            print(path, "not readable:", repr(error))
     return {
         "hardware": {"keys": [], "switch": -1, "encoders": [], "display": None},
-        "profiles": [{"name": "Mit der App einrichten"}],
+        "profiles": [{"name": "Set up with the app"}],
     }
 
 
@@ -63,7 +63,7 @@ def pin(name):
 
 # --- Display ----------------------------------------------------------------
 
-resources = []  # belegte Pins, die der Hardware-Test wieder freigeben muss
+resources = []  # pins in use that the hardware test has to release
 
 
 def ssd1306_init(height):
@@ -81,7 +81,7 @@ def ssd1306_init(height):
 
 
 def open_display(info):
-    """Display laut Konfiguration starten. Liefert (display, backlight)."""
+    """Start the display from the configuration. Return (display, backlight)."""
     rotation = (info.get("rotation", 0) + (180 if info.get("flip") else 0)) % 360
     kind = info["type"]
     if kind == "builtin":
@@ -114,7 +114,7 @@ def open_display(info):
         light = None
         if pins.get("bl"):
             light = digitalio.DigitalInOut(pin(pins["bl"]))
-            light.switch_to_output(False)  # erst an, wenn ein Bild da ist
+            light.switch_to_output(False)  # stays off until there is an image
             resources.append(light)
         spi = busio.SPI(pin(pins["sck"]), MOSI=pin(pins["mosi"]))
         resources.append(spi)
@@ -127,11 +127,11 @@ def open_display(info):
             bus, width=info["width"], height=info["height"], rotation=rotation,
             rowstart=info.get("rowstart", 0), colstart=info.get("colstart", 0),
         ), light
-    raise ValueError("unbekanntes Display: " + kind)
+    raise ValueError("unknown display: " + kind)
 
 
 def load_picture(path):
-    """Bild ins RAM laden; wenn der Platz fehlt, direkt vom Flash anzeigen."""
+    """Load the image into RAM; if there is no room, show it from flash."""
     size = os.stat(path)[6]
     gc.collect()
     if gc.mem_free() > size + RAM_RESERVE:
@@ -149,11 +149,11 @@ def load_picture(path):
 
 
 def text_picture(text):
-    """Ersatz, wenn ein Profil kein (lesbares) Bild hat: der Profilname."""
+    """Fallback if a profile has no (readable) image: the profile name."""
     import terminalio
     from adafruit_display_text import label
 
-    text = text or "Profil"
+    text = text or "Profile"
     return label.Label(
         terminalio.FONT,
         text=text,
@@ -170,8 +170,8 @@ def build_screen(profile):
         try:
             screen.append(load_picture(path))
             return screen
-        except Exception as error:  # defektes Bild darf das Pad nicht stoppen
-            print("Bild", path, "nicht ladbar:", repr(error))
+        except Exception as error:  # a broken image must not stop the pad
+            print("Image", path, "cannot be loaded:", repr(error))
     screen.append(text_picture(profile.get("name", "")))
     return screen
 
@@ -184,7 +184,7 @@ def show_profile(index):
         display.refresh()
 
 
-# --- Tasten und Makros ------------------------------------------------------
+# --- Keys and macros --------------------------------------------------------
 
 
 def tap(codes):
@@ -194,7 +194,7 @@ def tap(codes):
 
 
 def type_sequence(hexdata):
-    """Je Zeichen zwei Bytes: Modifier-Bits und Tastencode."""
+    """Two bytes per character: modifier bits and key code."""
     data = binascii.unhexlify(hexdata)
     for pos in range(0, len(data), 2):
         codes = [0xE0 + bit for bit in range(8) if data[pos] & (1 << bit)]
@@ -216,7 +216,7 @@ def run_macro(steps):
             time.sleep(step["ms"] / 1000)
 
 
-held = {}  # Tastennummer -> was sie gerade festhält
+held = {}  # key number -> what it is currently holding
 
 
 def key_down(index, action):
@@ -241,7 +241,7 @@ def key_up(index):
     if codes == "media":
         media.release()
     elif codes:
-        # Nur loslassen, was keine andere gedrückte Taste noch braucht.
+        # Only release what no other pressed key still needs.
         busy = [c for other in held.values() if other != "media" for c in other]
         keyboard.release(*[c for c in codes if c not in busy])
 
@@ -263,7 +263,7 @@ def release_everything():
 
 
 class Encoder:
-    """Drehencoder. Beim Rechtsdrehen schaltet A vor B."""
+    """Rotary encoder. When turning right, A switches before B."""
 
     ORDER = {(False, False): 0, (True, False): 1, (True, True): 2, (False, True): 3}
 
@@ -275,7 +275,7 @@ class Encoder:
         self.position = 0
 
     def update(self, number, pressed):
-        """Eine Flanke verarbeiten. Liefert +1, -1 oder 0 (noch keine Rastung)."""
+        """Process one edge. Return +1, -1 or 0 (no full click yet)."""
         old = self.ORDER[tuple(self.state)]
         self.state[number] = pressed
         new = self.ORDER[tuple(self.state)]
@@ -290,7 +290,7 @@ class Encoder:
         return self.update(event.key_number, event.pressed) if event else 0
 
 
-# --- Verbindung zur App -----------------------------------------------------
+# --- Connection to the app --------------------------------------------------
 
 line = ""
 
@@ -300,7 +300,7 @@ def send(message):
 
 
 def read_command():
-    """Liest eine Zeile von USB, ohne zu warten. Liefert None oder den Befehl."""
+    """Read a line from USB without waiting. Return None or the command."""
     global line
     while supervisor.runtime.serial_bytes_available:
         char = sys.stdin.read(1)
@@ -332,7 +332,7 @@ def handle_command(command):
         import macropad_scan
 
         macropad_scan.run(send, read_command)
-        supervisor.reload()  # danach normal weitermachen
+        supervisor.reload()  # then continue as usual
 
 
 # --- Start ------------------------------------------------------------------
@@ -349,8 +349,8 @@ if hardware.get("display"):
         display, backlight = open_display(hardware["display"])
         display.auto_refresh = False
         screens = [build_screen(profile) for profile in profiles]
-    except Exception as error:  # Tasten sollen auch ohne Display funktionieren
-        print("Display startet nicht:", repr(error))
+    except Exception as error:  # the keys should work without a display too
+        print("Display does not start:", repr(error))
         screens = []
 show_profile(0)
 if backlight:
@@ -359,8 +359,8 @@ if backlight:
 keyboard = Keyboard(usb_hid.devices)
 media = ConsumerControl(usb_hid.devices)
 
-# keypad entprellt im Hintergrund und merkt sich Tastendrücke, auch während
-# ein Makro läuft.
+# keypad debounces in the background and remembers key presses, even while
+# a macro is running.
 keys = None
 encoders = []
 try:
@@ -370,11 +370,11 @@ try:
         )
     encoders = [Encoder(pin(e["a"]), pin(e["b"])) for e in hardware.get("encoders", ())]
 except (ValueError, AttributeError) as error:
-    print("Pins passen nicht zu diesem Board:", repr(error))
+    print("Pins do not fit this board:", repr(error))
 
 gc.collect()
-print("MacroPad bereit:", len(hardware["keys"]), "Tasten,", len(encoders), "Encoder,",
-      len(profiles), "Profile,", gc.mem_free(), "Bytes frei")
+print("MacroPad ready:", len(hardware["keys"]), "keys,", len(encoders), "encoders,",
+      len(profiles), "profiles,", gc.mem_free(), "bytes free")
 
 while True:
     command = read_command()
@@ -402,5 +402,5 @@ while True:
         if not event:
             time.sleep(0.001)
     except (OSError, ValueError, KeyError) as error:
-        # z. B. PC im Standby oder ungültiger Tastencode
-        print("Fehler bei Eingabe:", repr(error))
+        # e.g. PC in standby or invalid key code
+        print("Input error:", repr(error))

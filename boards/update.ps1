@@ -1,5 +1,5 @@
-# Kopiert die Firmware aus firmware\ in die fertigen Pakete.
-# Aufruf nach jeder Aenderung: powershell -ExecutionPolicy Bypass -File boards\update.ps1
+# Copies the firmware from firmware\ into the ready-made packages.
+# Run after every change: powershell -ExecutionPolicy Bypass -File boards\update.ps1
 $ErrorActionPreference = 'Stop'
 $firmware = Join-Path $PSScriptRoot '..\firmware'
 foreach ($board in 'raspberry-pi-pico', 'esp32-s2-s3') {

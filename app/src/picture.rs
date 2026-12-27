@@ -1,16 +1,16 @@
-//! Zuschneiden und Umwandeln von Fotos in das Bildformat des Displays.
+//! Cropping photos and converting them to the display's image format.
 use crate::model::Profile;
 use image::{DynamicImage, ImageDecoder, ImageReader};
 use std::collections::HashSet;
 use std::io::Cursor;
 
-/// Größe und Farbart des angeschlossenen Displays.
+/// Size and color type of the connected display.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Format { pub w: usize, pub h: usize, pub mono: bool }
 
 impl Default for Format { fn default() -> Self { Format { w: 240, h: 135, mono: false } } }
 
-/// RGBA, 8 Bit je Kanal.
+/// RGBA, 8 bits per channel.
 pub struct Image { pub w: usize, pub h: usize, pub px: Vec<u8> }
 
 impl Image {
@@ -20,7 +20,7 @@ impl Image {
         Image { w: img.width() as usize, h: img.height() as usize, px: img.into_raw() }
     }
 
-    /// Um 90° im Uhrzeigersinn drehen.
+    /// Rotate 90° clockwise.
     pub fn rotated(&self) -> Self {
         let mut px = Vec::with_capacity(self.px.len());
         for y in 0..self.w { for x in 0..self.h {
@@ -42,7 +42,7 @@ pub fn decode(data: &[u8]) -> Option<Image> {
     native().ok().or_else(|| wic::decode(data)).filter(|i| i.width() > 0 && i.height() > 0).map(Image::from_dynamic)
 }
 
-/// Formate wie HEIC und AVIF öffnet Windows, wenn der passende Codec da ist.
+/// Windows opens formats like HEIC and AVIF if the right codec is installed.
 mod wic {
     use image::{DynamicImage, RgbaImage};
     use windows::core::{w, Result};
@@ -52,7 +52,7 @@ mod wic {
     pub fn decode(data: &[u8]) -> Option<DynamicImage> { unsafe { load(data) }.ok().flatten() }
 
     unsafe fn load(data: &[u8]) -> Result<Option<DynamicImage>> {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED); // Fehler heißt: schon bereit
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED); // an error means: already initialized
         let factory: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         let stream = factory.CreateStream()?;
         stream.InitializeFromMemory(data)?;
@@ -76,7 +76,7 @@ mod wic {
 pub fn cover_scale(f: Format, s: &Image) -> f64 { (f.w as f64 / s.w as f64).max(f.h as f64 / s.h as f64) }
 pub fn fit_zoom(f: Format, s: &Image) -> f64 { (f.w as f64 / s.w as f64).min(f.h as f64 / s.h as f64) / cover_scale(f, s) }
 
-/// Je Zielpixel die Quellpixel mit ihrem Gewicht.
+/// The source pixels with their weight for each target pixel.
 fn weights(target: usize, source: usize, scale: f64, offset: f64) -> Vec<Vec<(usize, f32)>> {
     let radius = (1.0 / scale).max(1.0);
     (0..target).map(|i| {
@@ -93,7 +93,7 @@ fn weights(target: usize, source: usize, scale: f64, offset: f64) -> Vec<Vec<(us
     }).collect()
 }
 
-/// Schneidet den gewählten Ausschnitt zu und speichert die fertige BMP-Datei im Profil.
+/// Crops to the chosen section and stores the finished BMP file in the profile.
 pub fn render(f: Format, p: &mut Profile) {
     let Some(src) = p.source.clone() else { return };
     let scale = cover_scale(f, &src) * p.zoom;
@@ -111,7 +111,7 @@ pub fn render(f: Format, p: &mut Profile) {
                 let mut sum = [0f32; 3];
                 for (sx, wx) in col {
                     let at = (sy * src.w + sx) * 4;
-                    let a = src.px[at + 3] as f32 / 255.0 * wx; // Durchsichtiges wird schwarz
+                    let a = src.px[at + 3] as f32 / 255.0 * wx; // transparent becomes black
                     for k in 0..3 { sum[k] += src.px[at + k] as f32 * a; }
                 }
                 sum
@@ -144,8 +144,8 @@ fn measure(c: &[[u8; 3]], start: usize, end: usize) -> Part {
     Part { start, end, channel, range: range(channel) }
 }
 
-/// Median-Cut: den Farbraum so teilen, dass jede Palette-Farbe etwa gleich
-/// viel Bildinhalt abdeckt.
+/// Median cut: split the color space so that every palette color covers
+/// about the same amount of image content.
 fn palette(f: Format, px: &[[u8; 3]]) -> Vec<[u8; 3]> {
     if f.mono { return vec![[0; 3], [255; 3]]; }
     let mut exact = HashSet::new();
@@ -169,10 +169,10 @@ fn palette(f: Format, px: &[[u8; 3]]) -> Vec<[u8; 3]> {
     }).collect()
 }
 
-/// BMP mit 8 Bit und bis zu 256 passenden Farben, unkomprimiert.
+/// BMP with 8 bits and up to 256 matching colors, uncompressed.
 fn encode(f: Format, px: &[[u8; 3]]) -> Vec<u8> {
     let pal = palette(f, px);
-    let stride = (f.w + 3) & !3; // BMP-Zeilen sind durch 4 teilbar
+    let stride = (f.w + 3) & !3; // BMP rows are divisible by 4
     let mut out = vec![0u8; 1078 + stride * f.h];
     let total = out.len();
     out[..2].copy_from_slice(b"BM");
@@ -183,7 +183,7 @@ fn encode(f: Format, px: &[[u8; 3]]) -> Vec<u8> {
     out[28] = 8;
     for (i, c) in pal.iter().enumerate() { out[54 + i * 4..57 + i * 4].copy_from_slice(&[c[2], c[1], c[0]]); }
 
-    // Floyd-Steinberg verteilt den Farbfehler, damit Verläufe weich bleiben.
+    // Floyd-Steinberg spreads the color error so that gradients stay smooth.
     let colors: Vec<[f32; 3]> = pal.iter().map(|c| c.map(f32::from)).collect();
     let row = f.w + 2;
     let mut err = vec![[0f32; 3]; row * (f.h + 1)];

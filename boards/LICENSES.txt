@@ -1,4 +1,4 @@
-Die Ordner "lib" enthalten Teile dieser Bibliotheken aus dem Adafruit CircuitPython Bundle (Version fuer CircuitPython 10).
+The "lib" folders contain parts of these libraries from the Adafruit CircuitPython Bundle (version for CircuitPython 10).
 
 ==== adafruit_hid: https://github.com/adafruit/Adafruit_CircuitPython_HID
 

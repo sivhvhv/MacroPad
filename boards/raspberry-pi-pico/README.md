@@ -1,12 +1,12 @@
 # Raspberry Pi Pico
 
-Für Pico, Pico W, Pico 2 und andere Boards mit RP2040 oder RP2350.
+For Pico, Pico W, Pico 2 and other boards with RP2040 or RP2350.
 
-1. [CircuitPython 10](https://circuitpython.org/downloads) für dein Board herunterladen.
-2. **BOOTSEL** gedrückt halten, Board anstecken und die `.uf2`-Datei auf das neue Laufwerk ziehen. Danach erscheint das Laufwerk `CIRCUITPY`.
-3. Den **Inhalt** des Ordners [`CIRCUITPY`](CIRCUITPY) auf dieses Laufwerk kopieren und vorhandene Dateien ersetzen.
-4. `MacroPad.exe` starten und auf **Hardware erkennen…** klicken.
+1. Download [CircuitPython 10](https://circuitpython.org/downloads) for your board.
+2. Hold down **BOOTSEL**, plug in the board and drag the `.uf2` file onto the new drive. The `CIRCUITPY` drive then appears.
+3. Copy the **contents** of the [`CIRCUITPY`](CIRCUITPY) folder to this drive and replace existing files.
+4. Start `MacroPad.exe` and click **Detect hardware…**.
 
-War auf dem Board schon etwas drauf, sichere es vorher: `code.py` wird überschrieben.
+If there was already something on the board, back it up first: `code.py` will be overwritten.
 
-Verdrahtung: [Beispiel mit 6 Tasten und Farbdisplay](../../examples/raspberry-pi-pico)
+Wiring: [example with 6 keys and a color display](../../examples/raspberry-pi-pico)

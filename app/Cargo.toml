@@ -3,7 +3,7 @@ name = "macropad"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Windows-App für selbst gebaute Makro-Tastaturen"
+description = "Windows app for DIY macro keyboards"
 
 [dependencies]
 eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts"] }
